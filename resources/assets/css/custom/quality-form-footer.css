@@ -1,0 +1,41 @@
+.qams-footer-layout {
+  width: 100% !important;
+  table-layout: fixed !important;
+}
+
+.qams-footer-layout > colgroup > col:nth-child(1),
+.qams-footer-code-row > td:nth-child(1) {
+  width: 38% !important;
+}
+
+.qams-footer-layout > colgroup > col:nth-child(2),
+.qams-footer-code-row > td:nth-child(2) {
+  width: 25% !important;
+}
+
+.qams-footer-layout > colgroup > col:nth-child(3),
+.qams-footer-code-row > td:nth-child(3) {
+  width: 37% !important;
+}
+
+.qams-footer-layout .qams-footer-code-row > td {
+  vertical-align: middle;
+}
+
+.qams-footer-code-row > td > p {
+  margin-block: 0 !important;
+}
+
+.qams-footer-code-row > td:first-child p {
+  text-align: left !important;
+}
+
+.qams-footer-code-row > td:not(:first-child) p {
+  text-align: center !important;
+}
+
+.qams-footer-code-row > td img {
+  max-width: 100%;
+  height: auto !important;
+  vertical-align: middle;
+}

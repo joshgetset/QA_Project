@@ -92,7 +92,7 @@
         },
         {
           "url": "dashboard/systems/gender-and-development-system",
-          "name": "GAD DB",
+          "name": "Gender and Development",
           "railIcon": "ri-women-line",
           "slug": "qams-system-13",
           "systemKey": "system-13"
@@ -119,6 +119,12 @@
           "systemKey": "system-15"
         }
       ]
+    },
+    {
+      "url": "quality-forms",
+      "name": "Quality Forms",
+      "icon": "menu-icon icon-base ri ri-file-list-3-line",
+      "slug": "quality-forms"
     },
     {
       "name": "Layouts",

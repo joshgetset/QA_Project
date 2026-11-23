@@ -300,7 +300,7 @@ class HrmisWarehouseSynchronizer
         sort($campusIds);
 
         $this->campusDirectory->synchronize($warehouse, $campusIds, $now);
-        $campusMap = $warehouse->table('dim_hrmis_source_campus')
+        $campusMap = $warehouse->table('hrmis_dim_source_campus')
             ->whereIn('source_campus_id', $campusIds)
             ->pluck('id', 'source_campus_id')
             ->all();
@@ -315,12 +315,12 @@ class HrmisWarehouseSynchronizer
                 'updated_at' => $now,
             ];
         }
-        $this->upsertChunks($warehouse, 'dim_hrmis_department', $departmentRows, ['source_department_id'], [
+        $this->upsertChunks($warehouse, 'hrmis_dim_department', $departmentRows, ['source_department_id'], [
             'campus_id',
             'department_name',
             'updated_at',
         ]);
-        $departmentMap = $warehouse->table('dim_hrmis_department')
+        $departmentMap = $warehouse->table('hrmis_dim_department')
             ->pluck('id', 'source_department_id')
             ->all();
 
@@ -340,7 +340,7 @@ class HrmisWarehouseSynchronizer
                 'updated_at' => $now,
             ];
         }
-        $this->upsertChunks($warehouse, 'dim_hrmis_position', $positionRows, ['source_position_id'], [
+        $this->upsertChunks($warehouse, 'hrmis_dim_position', $positionRows, ['source_position_id'], [
             'campus_id',
             'position_title',
             'position_category',
@@ -350,7 +350,7 @@ class HrmisWarehouseSynchronizer
             'is_physical_health',
             'updated_at',
         ]);
-        $positionMap = $warehouse->table('dim_hrmis_position')
+        $positionMap = $warehouse->table('hrmis_dim_position')
             ->pluck('id', 'source_position_id')
             ->all();
 
@@ -370,7 +370,7 @@ class HrmisWarehouseSynchronizer
                 'updated_at' => $now,
             ];
         }
-        $this->upsertChunks($warehouse, 'dim_hrmis_employment_status', array_values($employmentStatuses), [
+        $this->upsertChunks($warehouse, 'hrmis_dim_employment_status', array_values($employmentStatuses), [
             'source_status',
         ], [
             'canonical_status',
@@ -381,7 +381,7 @@ class HrmisWarehouseSynchronizer
             'is_job_order',
             'updated_at',
         ]);
-        $employmentMap = $warehouse->table('dim_hrmis_employment_status')
+        $employmentMap = $warehouse->table('hrmis_dim_employment_status')
             ->pluck('id', 'source_status')
             ->all();
 
@@ -390,11 +390,11 @@ class HrmisWarehouseSynchronizer
             ['gender_code' => 'female', 'gender_label' => 'Female'],
             ['gender_code' => 'unknown', 'gender_label' => 'Unknown Gender'],
         ];
-        $this->upsertChunks($warehouse, 'dim_hrmis_gender', array_map(
+        $this->upsertChunks($warehouse, 'hrmis_dim_gender', array_map(
             fn (array $row): array => [...$row, 'created_at' => $now, 'updated_at' => $now],
             $genderRows
         ), ['gender_code'], ['gender_label', 'updated_at']);
-        $genderMap = $warehouse->table('dim_hrmis_gender')->pluck('id', 'gender_code')->all();
+        $genderMap = $warehouse->table('hrmis_dim_gender')->pluck('id', 'gender_code')->all();
 
         $educationRows = array_map(
             fn (array $row): array => [
@@ -406,12 +406,12 @@ class HrmisWarehouseSynchronizer
             ],
             self::EDUCATION_CATEGORIES
         );
-        $this->upsertChunks($warehouse, 'dim_hrmis_education', $educationRows, ['achievement_code'], [
+        $this->upsertChunks($warehouse, 'hrmis_dim_education', $educationRows, ['achievement_code'], [
             'achievement_label',
             'achievement_rank',
             'updated_at',
         ]);
-        $educationMap = $warehouse->table('dim_hrmis_education')
+        $educationMap = $warehouse->table('hrmis_dim_education')
             ->pluck('id', 'achievement_code')
             ->all();
 
@@ -423,8 +423,8 @@ class HrmisWarehouseSynchronizer
             ],
             $extracted['employees']
         );
-        $this->upsertChunks($warehouse, 'dim_hrmis_employee', $employeeRows, ['source_employee_id'], ['updated_at']);
-        $employeeMap = $warehouse->table('dim_hrmis_employee')
+        $this->upsertChunks($warehouse, 'hrmis_dim_employee', $employeeRows, ['source_employee_id'], ['updated_at']);
+        $employeeMap = $warehouse->table('hrmis_dim_employee')
             ->whereIn('source_employee_id', array_column($extracted['employees'], 'source_employee_id'))
             ->pluck('id', 'source_employee_id')
             ->all();
@@ -508,7 +508,7 @@ class HrmisWarehouseSynchronizer
             ];
         }
 
-        $this->insertChunks($warehouse, 'fact_hrmis_employee_snapshot', $factRows);
+        $this->insertChunks($warehouse, 'hrmis_f_employee_snapshot', $factRows);
 
         return count($factRows);
     }

@@ -1,0 +1,230 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\QualityFormDocument;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+use RuntimeException;
+use Throwable;
+use ZipArchive;
+
+class QualityFormImport
+{
+    public const MAX_UPLOAD_KIB = 102400;
+
+    private const MAX_ENTRIES = 2000;
+
+    private const MAX_DOCUMENT_BYTES = 24 * 1024 * 1024;
+
+    private const MAX_BATCH_BYTES = 256 * 1024 * 1024;
+
+    public function importWordFile(UploadedFile $file, int $userId, string $officeCode): string
+    {
+        $size = $file->getSize();
+        if ($size === false || $size > self::MAX_DOCUMENT_BYTES) {
+            return 'skipped';
+        }
+
+        return $this->importDocument(
+            $file->getPathname(),
+            $file->getClientOriginalName(),
+            null,
+            $size,
+            $userId,
+            $officeCode
+        );
+    }
+
+    public function import(UploadedFile $file, int $userId, string $officeCode): array
+    {
+        $archive = new ZipArchive();
+        if ($archive->open($file->getPathname(), ZipArchive::RDONLY) !== true) {
+            throw ValidationException::withMessages(['files' => 'Upload a readable ZIP archive.']);
+        }
+
+        $summary = ['imported' => 0, 'duplicates' => 0, 'skipped' => 0, 'failed' => 0];
+        try {
+            $this->checkBatchSize($archive);
+            for ($index = 0; $index < $archive->numFiles; $index++) {
+                $entry = $archive->statIndex($index);
+                if (str_ends_with($entry['name'], '/')) {
+                    continue;
+                }
+
+                try {
+                    $result = $this->importEntry($archive, $index, $entry, $userId, $officeCode);
+                } catch (Throwable $exception) {
+                    report($exception);
+                    $result = 'failed';
+                }
+
+                $summary[$result]++;
+            }
+        } finally {
+            $archive->close();
+        }
+
+        return $summary;
+    }
+
+    private function checkBatchSize(ZipArchive $archive): void
+    {
+        if ($archive->numFiles > self::MAX_ENTRIES) {
+            throw ValidationException::withMessages(['files' => 'Split the archive into batches of up to 2,000 entries.']);
+        }
+
+        $expandedSize = 0;
+        for ($index = 0; $index < $archive->numFiles; $index++) {
+            $entry = $archive->statIndex($index);
+            if ($entry === false || ($expandedSize += $entry['size']) > self::MAX_BATCH_BYTES) {
+                throw ValidationException::withMessages(['files' => 'The ZIP could not be read or would expand beyond 256 MB. Split the files into smaller batches.']);
+            }
+        }
+    }
+
+    private function importEntry(ZipArchive $archive, int $index, array $entry, int $userId, string $officeCode): string
+    {
+        $relativePath = str_replace('\\', '/', $entry['name']);
+        $filename = basename($relativePath);
+        $folder = dirname($relativePath);
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+        if (! in_array($extension, ['doc', 'docx'], true) || str_starts_with($filename, '~$')
+            || ! mb_check_encoding($relativePath, 'UTF-8')
+            || preg_match('~(^/|(^|/)\.\.?(/|$)|[:\x00-\x1f\x7f])~', $relativePath)
+            || mb_strlen($filename) > 255 || mb_strlen($folder) > 1024
+            || $entry['size'] > self::MAX_DOCUMENT_BYTES) {
+            return 'skipped';
+        }
+
+        $input = $archive->getStreamIndex($index);
+        if ($input === false) {
+            return 'skipped';
+        }
+
+        $temporary = tmpfile();
+        try {
+            if ($temporary === false) {
+                throw new RuntimeException('Unable to create a temporary file for Quality Forms.');
+            }
+
+            $size = stream_copy_to_stream($input, $temporary, self::MAX_DOCUMENT_BYTES + 1);
+            $localPath = stream_get_meta_data($temporary)['uri'];
+            if ($size === false || $size !== $entry['size']) {
+                return 'skipped';
+            }
+
+            return $this->importDocument($localPath, $filename, $folder === '.' ? null : $folder, $size, $userId, $officeCode);
+        } finally {
+            fclose($input);
+            if (is_resource($temporary)) {
+                fclose($temporary);
+            }
+        }
+    }
+
+    private function importDocument(string $localPath, string $filename, ?string $folder, int $size, int $userId, string $officeCode): string
+    {
+        $extension = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        if (! in_array($extension, ['doc', 'docx'], true) || str_starts_with($filename, '~$')
+            || ! mb_check_encoding($filename, 'UTF-8') || mb_strlen($filename) > 255
+            || preg_match('~[:\x00-\x1f\x7f]~', $filename)
+            || ! $this->isWordDocument($localPath, $extension)) {
+            return 'skipped';
+        }
+
+        $hash = hash_file('sha256', $localPath);
+        if ($hash === false) {
+            throw new RuntimeException('Unable to hash the Quality Form document.');
+        }
+        if (QualityFormDocument::where('sha256', $hash)->exists()) {
+            return 'duplicates';
+        }
+
+        $stream = fopen($localPath, 'rb');
+        if ($stream === false) {
+            throw new RuntimeException('Unable to read the Quality Form document.');
+        }
+
+        try {
+            return $this->storeDocument($stream, $extension, [
+                'filename' => $filename,
+                'source_folder' => $folder,
+                'sha256' => $hash,
+                'size' => $size,
+                'imported_by' => $userId,
+                'office_code' => $officeCode,
+            ]);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
+    }
+
+    private function isWordDocument(string $path, string $extension): bool
+    {
+        if ($extension === 'doc') {
+            return (new \finfo(FILEINFO_MIME_TYPE))->file($path) === 'application/msword';
+        }
+
+        $document = new ZipArchive();
+        if ($document->open($path, ZipArchive::RDONLY) !== true) {
+            return false;
+        }
+
+        try {
+            $contentTypes = $document->getFromName('[Content_Types].xml', 65536);
+
+            return is_string($contentTypes)
+                && str_contains($contentTypes, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml')
+                && $document->locateName('word/document.xml') !== false
+                && $document->locateName('word/vbaProject.bin', ZipArchive::FL_NOCASE) === false;
+        } finally {
+            $document->close();
+        }
+    }
+
+    private function storeDocument($stream, string $extension, array $attributes): string
+    {
+        $disk = Storage::disk('local');
+        $path = 'quality-forms/'.Str::uuid().'.'.$extension;
+        if (! $disk->put($path, $stream, ['visibility' => 'private'])) {
+            throw new RuntimeException('Unable to save the Quality Form document.');
+        }
+
+        try {
+            $document = QualityFormDocument::withTrashed()->createOrFirst(
+                ['sha256' => $attributes['sha256']],
+                [...$attributes, 'storage_path' => $path]
+            );
+            if ($document->wasRecentlyCreated) {
+                return 'imported';
+            }
+            if ($document->trashed()) {
+                $storagePath = $disk->exists($document->storage_path) ? $document->storage_path : $path;
+                $restored = QualityFormDocument::onlyTrashed()->whereKey($document->id)->update([
+                    ...$attributes,
+                    'storage_path' => $storagePath,
+                    'deleted_at' => null,
+                ]);
+                if ($restored) {
+                    if ($storagePath !== $path) {
+                        $disk->delete($path);
+                    }
+                    return 'imported';
+                }
+            }
+        } catch (Throwable $exception) {
+            $disk->delete($path);
+            throw $exception;
+        }
+
+        $disk->delete($path);
+
+        return 'duplicates';
+    }
+}

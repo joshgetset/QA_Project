@@ -12,18 +12,22 @@ return new class extends Migration
     {
         $warehouse = DB::connection($this->getConnection());
         $classifier = app(HrmisEmployeeClassifier::class);
+        $renamed = $warehouse->getSchemaBuilder()->hasTable('hrmis_f_employee_snapshot');
+        $snapshot = $renamed ? 'hrmis_f_employee_snapshot' : 'fact_hrmis_employee_snapshot';
+        $employmentStatus = $renamed ? 'hrmis_dim_employment_status' : 'dim_hrmis_employment_status';
+        $positions = $renamed ? 'hrmis_dim_position' : 'dim_hrmis_position';
 
-        $warehouse->transaction(function () use ($warehouse, $classifier) {
-            $warehouse->table('fact_hrmis_employee_snapshot')
+        $warehouse->transaction(function () use ($warehouse, $classifier, $snapshot, $employmentStatus, $positions) {
+            $warehouse->table($snapshot)
                 ->where('is_non_teaching_full_time', true)
                 ->orWhere('is_non_teaching_part_time', true)
                 ->update(['is_non_teaching_full_time' => false, 'is_non_teaching_part_time' => false]);
 
-            $warehouse->table('fact_hrmis_employee_snapshot as fact')
-                ->join('dim_hrmis_employment_status as status', 'status.id', '=', 'fact.employment_status_id')
-                ->leftJoin('dim_hrmis_position as position', 'position.id', '=', 'fact.position_id')
+            $warehouse->table("$snapshot as fact")
+                ->join("$employmentStatus as status", 'status.id', '=', 'fact.employment_status_id')
+                ->leftJoin("$positions as position", 'position.id', '=', 'fact.position_id')
                 ->select('fact.id', 'status.source_status', 'position.position_title')
-                ->chunkById(1000, function ($facts) use ($warehouse, $classifier) {
+                ->chunkById(1000, function ($facts) use ($warehouse, $classifier, $snapshot) {
                     $groups = [];
                     foreach ($facts as $fact) {
                         $position = $classifier->position($fact->position_title, $fact->source_status);
@@ -47,7 +51,7 @@ return new class extends Migration
                     }
 
                     foreach ($groups as $flags => $ids) {
-                        $warehouse->table('fact_hrmis_employee_snapshot')->whereIn('id', $ids)
+                        $warehouse->table($snapshot)->whereIn('id', $ids)
                             ->update(json_decode($flags, true, flags: JSON_THROW_ON_ERROR));
                     }
                 }, 'fact.id', 'id');

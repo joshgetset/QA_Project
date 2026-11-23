@@ -1,0 +1,142 @@
+.quality-form-design {
+  position: relative;
+  inline-size: 100%;
+  min-block-size: 9rem;
+}
+
+[data-image-stage] {
+  overflow: hidden;
+}
+
+.quality-form-image-placeholder {
+  visibility: hidden;
+}
+
+.quality-form-design-content {
+  padding: 0.75rem;
+  container-type: inline-size;
+}
+
+.quality-form-design-content table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.quality-form-design-content td {
+  overflow-wrap: anywhere;
+}
+
+.quality-form-design-content td img {
+  max-width: 100%;
+  height: auto;
+}
+
+.quality-form-footer-field {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+}
+
+.quality-form-footer-field .form-control {
+  min-width: 0;
+  padding-inline: 0.35rem;
+}
+
+.quality-form-motto,
+.quality-form-motto span {
+  font-size: min(10pt, 1.55cqw) !important;
+}
+
+.quality-form-design-image {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.quality-form-design-image:active {
+  cursor: grabbing;
+}
+
+.quality-form-design-image:is(:hover, :focus-visible) {
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: 3px;
+}
+
+.quality-form-embedded-image {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.quality-form-embedded-image:is(:hover, :focus-visible, .is-selected) {
+  outline: 2px dashed var(--bs-primary);
+  outline-offset: 2px;
+}
+
+.quality-form-embedded-image.is-positioned {
+  position: absolute;
+  z-index: 1;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  object-fit: contain;
+}
+
+.quality-form-design-image img {
+  display: block;
+  inline-size: 100%;
+  pointer-events: none;
+  user-select: none;
+}
+.quality-form-editor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+}
+
+.quality-form-word-preview {
+  display: block;
+  inline-size: 100%;
+  block-size: min(68dvh, 48rem);
+  border: 0;
+}
+
+.quality-forms-import-dialog {
+  display: grid;
+  align-items: start;
+  gap: 1rem;
+}
+
+.quality-forms-import-review.modal {
+  position: static;
+  display: block;
+  width: auto;
+  height: auto;
+  overflow: visible;
+}
+
+.quality-forms-import-review > .modal-dialog {
+  max-width: none;
+  margin: 0;
+}
+
+.quality-forms-import-review-body {
+  max-height: min(55dvh, 32rem);
+  overflow-y: auto;
+}
+
+@media (min-width: 992px) {
+  .quality-form-editor-layout {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    align-items: start;
+  }
+
+  .quality-forms-import-dialog {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  }
+}

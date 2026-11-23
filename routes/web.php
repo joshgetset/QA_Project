@@ -24,6 +24,7 @@ use App\Http\Controllers\pages\AccountSettingsNotifications;
 use App\Http\Controllers\pages\MiscError;
 use App\Http\Controllers\pages\MiscUnderMaintenance;
 use App\Http\Controllers\PillarController;
+use App\Http\Controllers\QualityFormsController;
 use App\Http\Controllers\tables\Basic as TablesBasic;
 use App\Http\Controllers\user_interface\Accordion;
 use App\Http\Controllers\user_interface\Alerts;
@@ -57,6 +58,17 @@ Route::post('/logout', [GoogleAuthController::class, 'logout'])->middleware('aut
 
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [Analytics::class, 'index'])->name('dashboard-analytics');
+    Route::get('/quality-forms', [QualityFormsController::class, 'index'])->name('quality-forms');
+    Route::post('/quality-forms/import', [QualityFormsController::class, 'store'])->name('quality-forms.import');
+    Route::get('/quality-forms/template', [QualityFormsController::class, 'template'])->name('quality-forms.template');
+    Route::post('/quality-forms/template', [QualityFormsController::class, 'publishTemplate'])->name('quality-forms.template.publish');
+    Route::get('/quality-forms/{document}/edit-file', [QualityFormsController::class, 'editFile'])->name('quality-forms.edit-file');
+    Route::patch('/quality-forms/{document}/edit-file', [QualityFormsController::class, 'saveFile'])->name('quality-forms.save-file');
+    Route::get('/quality-forms/{document}/preview', [QualityFormsController::class, 'preview'])->name('quality-forms.preview');
+    Route::post('/quality-forms/{document}/preview', [QualityFormsController::class, 'previewDraft'])->name('quality-forms.preview.draft');
+    Route::post('/quality-forms/{document}/preview-font', [QualityFormsController::class, 'previewFont'])->name('quality-forms.preview.font');
+    Route::get('/quality-forms/{document}/download', [QualityFormsController::class, 'download'])->name('quality-forms.download');
+    Route::delete('/quality-forms/{document}', [QualityFormsController::class, 'destroy'])->name('quality-forms.destroy');
     Route::get('/dashboard/systems/{system}', [Analytics::class, 'showSystem'])->name('qams.system');
     Route::get('/dashboard/systems/ces/analytics', CesAnalyticsController::class)
         ->middleware('throttle:60,1')

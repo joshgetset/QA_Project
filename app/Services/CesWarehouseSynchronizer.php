@@ -34,18 +34,18 @@ class CesWarehouseSynchronizer
         $campusIds = [];
 
         foreach ($campuses as $code => $campus) {
-            $warehouse->table('dim_campus')->insertOrIgnore([
+            $warehouse->table('qams_dim_campus')->insertOrIgnore([
                 'campus_code' => $code,
                 'campus_name' => $campus['name'],
                 'source_database' => $campus['database'],
                 'created_at' => $startedAt,
                 'updated_at' => $startedAt,
             ]);
-            $campusId = (int) $warehouse->table('dim_campus')
+            $campusId = (int) $warehouse->table('qams_dim_campus')
                 ->where('campus_code', $code)
                 ->value('id');
             $campusIds[$code] = $campusId;
-            $warehouse->table('dim_campus')->where('id', $campusId)->update([
+            $warehouse->table('qams_dim_campus')->where('id', $campusId)->update([
                 'campus_name' => $campus['name'],
                 'source_database' => $campus['database'],
                 'updated_at' => $startedAt,
@@ -66,9 +66,9 @@ class CesWarehouseSynchronizer
 
         try {
             $warehouse->transaction(function () use ($warehouse, $campuses, $campusIds, $runId, &$results): void {
-                $warehouse->table('fact_ces_graduation')->delete();
-                $warehouse->table('fact_ces_registration')->delete();
-                $warehouse->table('fact_ces_enrollment')->delete();
+                $warehouse->table('ces_f_graduation')->delete();
+                $warehouse->table('ces_f_registration')->delete();
+                $warehouse->table('ces_f_enrolment')->delete();
                 $warehouse->table('ces_campus_academic_periods')->delete();
 
                 foreach ($campuses as $code => $campus) {
@@ -131,7 +131,7 @@ class CesWarehouseSynchronizer
         $this->assertSafeSchema($database);
         $manifest = $this->sourceApiClient->manifest($campusCode);
         $incomeAvailable = (bool) ($manifest['income_available'] ?? false);
-        $warehouse->table('dim_campus')->where('id', $campusId)->update([
+        $warehouse->table('qams_dim_campus')->where('id', $campusId)->update([
             'income_available' => $incomeAvailable,
             'updated_at' => now(),
         ]);
@@ -189,7 +189,7 @@ class CesWarehouseSynchronizer
                         'updated_at' => $now,
                     ];
                 }
-                $this->upsertChunks($warehouse, 'fact_ces_enrollment', $rows, ['campus_id', 'academic_period_id', 'student_id'], [
+                $this->upsertChunks($warehouse, 'ces_f_enrolment', $rows, ['campus_id', 'academic_period_id', 'student_id'], [
                     'program_id', 'source_table', 'updated_at',
                 ]);
                 $counts['enrollments'] += count($rows);
@@ -236,7 +236,7 @@ class CesWarehouseSynchronizer
                         'updated_at' => $now,
                     ];
                 }
-                $this->upsertChunks($warehouse, 'fact_ces_graduation', $rows, [
+                $this->upsertChunks($warehouse, 'ces_f_graduation', $rows, [
                     'campus_id', 'source_table', 'source_record_key',
                 ], ['academic_period_id', 'student_id', 'program_id', 'is_graduation_applicant', 'updated_at']);
                 $counts['graduations'] += count($rows);
@@ -277,11 +277,11 @@ class CesWarehouseSynchronizer
                 'updated_at' => $now,
             ];
         }
-        $this->upsertChunks($warehouse, 'dim_ces_scholarship', $rows, ['campus_id', 'source_scholarship_id'], [
+        $this->upsertChunks($warehouse, 'ces_dim_scholarship', $rows, ['campus_id', 'source_scholarship_id'], [
             'source_name', 'canonical_name', 'updated_at',
         ]);
 
-        return $warehouse->table('dim_ces_scholarship')
+        return $warehouse->table('ces_dim_scholarship')
             ->where('campus_id', $campusId)
             ->pluck('id', 'source_scholarship_id')
             ->mapWithKeys(fn ($id, $sourceId) => [(string) $sourceId => (int) $id])
@@ -332,12 +332,12 @@ class CesWarehouseSynchronizer
                 'updated_at' => $now,
             ];
         }
-        $this->upsertChunks($warehouse, 'dim_ces_student', $rows, ['campus_id', 'source_student_no'], [
+        $this->upsertChunks($warehouse, 'ces_dim_student', $rows, ['campus_id', 'source_student_no'], [
             'sex', 'nationality', 'disability', 'family_4ps_status', 'is_four_ps_beneficiary',
             'is_first_generation', 'annual_income', 'updated_at',
         ]);
 
-        $studentIds = $warehouse->table('dim_ces_student')
+        $studentIds = $warehouse->table('ces_dim_student')
             ->where('campus_id', $campusId)
             ->whereIn('source_student_no', $studentNumbers)
             ->pluck('id', 'source_student_no');
@@ -392,11 +392,11 @@ class CesWarehouseSynchronizer
                 $this->loadedProgramIds[$campusCode][$courseId] = true;
             }
         }
-        $this->upsertChunks($warehouse, 'dim_ces_program', $rows, ['campus_id', 'source_program_id'], [
+        $this->upsertChunks($warehouse, 'ces_dim_program', $rows, ['campus_id', 'source_program_id'], [
             'course_title', 'college_name', 'department_name', 'updated_at',
         ]);
 
-        $mappedProgramIds = $warehouse->table('dim_ces_program')
+        $mappedProgramIds = $warehouse->table('ces_dim_program')
             ->where('campus_id', $campusId)
             ->whereIn('source_program_id', $courseIds)
             ->pluck('id', 'source_program_id')
@@ -469,7 +469,7 @@ class CesWarehouseSynchronizer
                     'updated_at' => $now,
                 ];
             }
-            $this->upsertChunks($warehouse, 'fact_ces_registration', $rows, [
+            $this->upsertChunks($warehouse, 'ces_f_registration', $rows, [
                 'campus_id', 'source_registration_key',
             ], [
                 'academic_period_id', 'student_id', 'program_id', 'scholarship_id', 'source_school_year',
@@ -523,7 +523,7 @@ class CesWarehouseSynchronizer
                     'updated_at' => $now,
                 ];
             }
-            $this->upsertChunks($warehouse, 'fact_ces_graduation', $rows, [
+            $this->upsertChunks($warehouse, 'ces_f_graduation', $rows, [
                 'campus_id', 'source_table', 'source_record_key',
             ], ['academic_period_id', 'student_id', 'program_id', 'is_graduation_applicant', 'updated_at']);
             $loaded += count($rows);
@@ -545,13 +545,13 @@ class CesWarehouseSynchronizer
         }
 
         $now = now();
-        $warehouse->table('dim_academic_period')->insertOrIgnore([
+        $warehouse->table('ces_dim_academic_period')->insertOrIgnore([
             'academic_year' => $year,
             'semester' => $semester,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        $this->periodIds[$key] = (int) $warehouse->table('dim_academic_period')
+        $this->periodIds[$key] = (int) $warehouse->table('ces_dim_academic_period')
             ->where('academic_year', $year)
             ->where('semester', $semester)
             ->value('id');

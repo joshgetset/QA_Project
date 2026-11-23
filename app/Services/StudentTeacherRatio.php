@@ -20,8 +20,8 @@ class StudentTeacherRatio
         }
 
         $availablePeriods = $warehouse->table('ces_campus_academic_periods as availability')
-            ->join('dim_academic_period as period', 'period.id', '=', 'availability.academic_period_id')
-            ->join('dim_campus as campus', 'campus.id', '=', 'availability.campus_id')
+            ->join('ces_dim_academic_period as period', 'period.id', '=', 'availability.academic_period_id')
+            ->join('qams_dim_campus as campus', 'campus.id', '=', 'availability.campus_id')
             ->join('ces_warehouse_campus_syncs as sync', 'sync.campus_id', '=', 'campus.id')
             ->where('sync.run_id', $cesRunId)
             ->where('sync.status', 'succeeded')
@@ -36,15 +36,15 @@ class StudentTeacherRatio
         }
 
         $period = $availablePeriods->filter(fn ($row) => (string) $row->semester === $semester)->keyBy('campus_code');
-        $enrollment = $warehouse->table('fact_ces_enrollment')
+        $enrollment = $warehouse->table('ces_f_enrolment')
             ->where('academic_period_id', $period->first()->period_id)
             ->whereIn('campus_id', $period->pluck('campus_id'))
             ->selectRaw('campus_id, COUNT(DISTINCT student_id) AS students')
             ->groupBy('campus_id')
             ->pluck('students', 'campus_id');
-        $staff = $warehouse->table('fact_hrmis_employee_snapshot as fact')
-            ->join('dim_hrmis_source_campus as campus', 'campus.id', '=', 'fact.campus_id')
-            ->leftJoin('dim_campus as ces_campus', 'ces_campus.id', '=', 'campus.qams_campus_id')
+        $staff = $warehouse->table('hrmis_f_employee_snapshot as fact')
+            ->join('hrmis_dim_source_campus as campus', 'campus.id', '=', 'fact.campus_id')
+            ->leftJoin('qams_dim_campus as ces_campus', 'ces_campus.id', '=', 'campus.qams_campus_id')
             ->where('fact.sync_run_id', $snapshotId)
             ->whereIn('campus.source_campus_id', array_keys($campusCodes))
             ->selectRaw('campus.source_campus_id, ces_campus.campus_code, SUM(CASE WHEN fact.is_teaching_personnel = 1 THEN fact.employee_count ELSE 0 END) AS teachers')

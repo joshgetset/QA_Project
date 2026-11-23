@@ -15,7 +15,7 @@ class HrmisCampusDirectory
     public function synchronize(Connection $warehouse, array $sourceIds, Carbon $now): void
     {
         $codes = config('hrmis.campus_codes', []);
-        $linkedCampuses = $warehouse->table('dim_campus')
+        $linkedCampuses = $warehouse->table('qams_dim_campus')
             ->whereIn('campus_code', array_values($codes))
             ->pluck('id', 'campus_code');
 
@@ -30,7 +30,7 @@ class HrmisCampusDirectory
                 'created_at' => $now,
                 'updated_at' => $now,
             ];
-            $campuses = $warehouse->table('dim_hrmis_source_campus');
+            $campuses = $warehouse->table('hrmis_dim_source_campus');
             if ($code === null) {
                 $campuses->insertOrIgnore($row);
             } else {

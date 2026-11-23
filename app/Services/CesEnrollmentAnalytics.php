@@ -91,7 +91,7 @@ class CesEnrollmentAnalytics
         $campuses = $filters['campus'] === null
             ? $allCampuses
             : array_intersect_key($allCampuses, [$filters['campus'] => true]);
-        $warehouseCampuses = $warehouse->table('dim_campus')->get()->keyBy('campus_code');
+        $warehouseCampuses = $warehouse->table('qams_dim_campus')->get()->keyBy('campus_code');
         $syncStatuses = $warehouse->table('ces_warehouse_campus_syncs')
             ->where('run_id', $syncRun->id)
             ->get()
@@ -117,7 +117,7 @@ class CesEnrollmentAnalytics
         $periodIds = [];
         if ($campusIds !== []) {
             $periodRows = $warehouse->table('ces_campus_academic_periods as cap')
-                ->join('dim_academic_period as ap', 'cap.academic_period_id', '=', 'ap.id')
+                ->join('ces_dim_academic_period as ap', 'cap.academic_period_id', '=', 'ap.id')
                 ->whereIn('cap.campus_id', $campusIds)
                 ->select([
                     'cap.campus_id',
@@ -325,7 +325,7 @@ class CesEnrollmentAnalytics
                 ->count('f.student_id');
 
             $scholarshipRows = (clone $this->registrationQuery($warehouse, $campusIds, $selectedPeriodId, $filters))
-                ->join('dim_ces_scholarship as scholarship', 'f.scholarship_id', '=', 'scholarship.id')
+                ->join('ces_dim_scholarship as scholarship', 'f.scholarship_id', '=', 'scholarship.id')
                 ->where('f.is_finalized', true)
                 ->whereIn('scholarship.canonical_name', self::SCHOLARSHIP_TYPES)
                 ->selectRaw('scholarship.canonical_name, COUNT(DISTINCT f.student_id) AS recipients')
@@ -337,7 +337,7 @@ class CesEnrollmentAnalytics
 
             $aidScholarshipName = "COALESCE(NULLIF(TRIM(scholarship.canonical_name), ''), NULLIF(TRIM(scholarship.source_name), ''))";
             $aidScholarshipsByStudent = (clone $financialAidQuery)
-                ->join('dim_ces_scholarship as scholarship', 'f.scholarship_id', '=', 'scholarship.id')
+                ->join('ces_dim_scholarship as scholarship', 'f.scholarship_id', '=', 'scholarship.id')
                 ->whereRaw("LOWER(TRIM(COALESCE(f.source_scholarship_id, ''))) NOT IN ('', '0', 'none', 'no', 'null')")
                 ->whereRaw("LOWER($aidScholarshipName) NOT IN ('0', 'none', 'no', 'null')")
                 ->selectRaw("MIN($aidScholarshipName) AS scholarship_name, COUNT(DISTINCT $aidScholarshipName) AS scholarship_count")
@@ -463,7 +463,7 @@ class CesEnrollmentAnalytics
             return [];
         }
 
-        return $warehouse->table('dim_ces_program')
+        return $warehouse->table('ces_dim_program')
             ->whereIn('campus_id', $campusIds)
             ->whereNotNull('college_name')
             ->where('college_name', '<>', '')
@@ -481,10 +481,10 @@ class CesEnrollmentAnalytics
      */
     private function enrollmentQuery(Connection $warehouse, array $campusIds, ?int $periodId, array $filters): Builder
     {
-        return $this->applyProgramFilters($warehouse->table('fact_ces_enrollment as f')
-            ->join('dim_ces_student as s', 'f.student_id', '=', 's.id')
-            ->join('dim_campus as c', 'f.campus_id', '=', 'c.id')
-            ->leftJoin('dim_ces_program as p', 'f.program_id', '=', 'p.id')
+        return $this->applyProgramFilters($warehouse->table('ces_f_enrolment as f')
+            ->join('ces_dim_student as s', 'f.student_id', '=', 's.id')
+            ->join('qams_dim_campus as c', 'f.campus_id', '=', 'c.id')
+            ->leftJoin('ces_dim_program as p', 'f.program_id', '=', 'p.id')
             ->whereIn('f.campus_id', $campusIds)
             ->when($periodId !== null, fn (Builder $query) => $query->where('f.academic_period_id', $periodId)), $filters);
     }
@@ -519,10 +519,10 @@ class CesEnrollmentAnalytics
      */
     private function registrationQuery(Connection $warehouse, array $campusIds, ?int $periodId, array $filters): Builder
     {
-        $query = $warehouse->table('fact_ces_registration as f')
-            ->join('dim_ces_student as s', 'f.student_id', '=', 's.id')
-            ->leftJoin('dim_academic_period as ap', 'f.academic_period_id', '=', 'ap.id')
-            ->leftJoin('dim_ces_program as p', 'f.program_id', '=', 'p.id')
+        $query = $warehouse->table('ces_f_registration as f')
+            ->join('ces_dim_student as s', 'f.student_id', '=', 's.id')
+            ->leftJoin('ces_dim_academic_period as ap', 'f.academic_period_id', '=', 'ap.id')
+            ->leftJoin('ces_dim_program as p', 'f.program_id', '=', 'p.id')
             ->whereIn('f.campus_id', $campusIds);
         if ($periodId !== null) {
             $query->where('f.academic_period_id', $periodId);
@@ -537,10 +537,10 @@ class CesEnrollmentAnalytics
      */
     private function graduationQuery(Connection $warehouse, array $campusIds, ?int $periodId, array $filters): Builder
     {
-        $query = $warehouse->table('fact_ces_graduation as f')
-            ->join('dim_ces_student as s', 'f.student_id', '=', 's.id')
-            ->leftJoin('dim_academic_period as ap', 'f.academic_period_id', '=', 'ap.id')
-            ->leftJoin('dim_ces_program as p', 'f.program_id', '=', 'p.id')
+        $query = $warehouse->table('ces_f_graduation as f')
+            ->join('ces_dim_student as s', 'f.student_id', '=', 's.id')
+            ->leftJoin('ces_dim_academic_period as ap', 'f.academic_period_id', '=', 'ap.id')
+            ->leftJoin('ces_dim_program as p', 'f.program_id', '=', 'p.id')
             ->whereIn('f.campus_id', $campusIds);
         if ($periodId !== null) {
             $query->where('f.academic_period_id', $periodId);

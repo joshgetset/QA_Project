@@ -29,6 +29,17 @@ class GadWarehouseTest extends TestCase
         $migration->up();
         $scoresMigration = require database_path('migrations/2026_11_20_000001_add_hgdg_score_to_gad_proposals.php');
         $scoresMigration->up();
+        $pdfMigration = require database_path('migrations/2026_11_20_000002_add_pdf_links_to_gad_warehouse.php');
+        $pdfMigration->up();
+        $hgdgPdfMigration = require database_path('migrations/2026_11_20_000003_add_hgdg_pdf_to_gad_proposals.php');
+        $hgdgPdfMigration->up();
+        foreach ([
+            '2026_11_14_000000_create_ces_warehouse_tables.php',
+            '2026_11_16_000000_create_hrmis_warehouse_tables.php',
+            '2026_11_23_000000_rename_warehouse_tables_by_system.php',
+        ] as $filename) {
+            (require database_path("migrations/$filename"))->up();
+        }
         $this->travelTo(Carbon::parse('2026-11-20 12:00:00', 'Asia/Manila'));
         $this->getJson(route('source.api.gad.snapshot'))->assertUnauthorized();
 
@@ -45,12 +56,13 @@ class GadWarehouseTest extends TestCase
             'id' => 1, 'proposal_id' => 2, 'status' => 'submitted', 'review_status' => 'approved',
             'submitted_at' => '2026-11-08 11:00:00', 'ended_on' => '2026-11-03', 'location' => 'Main Campus Hall',
             'participants' => 15, 'approved_budget' => '5000.00', 'actual_budget_use' => '4200.00', 'attribution' => '2100.00',
+            'accomplishment_pdf_file' => 'https://gad.example.test/accomplishment.pdf',
         ];
         Http::fake([$url => Http::sequence()->push([
             'version' => 1,
             'proposals' => [
                 $proposal,
-                [...$proposal, 'id' => 2, 'reference' => 'SG-2026-002', 'title' => 'Completed initiative', 'hgdg_score' => 20.02],
+                [...$proposal, 'id' => 2, 'reference' => 'SG-2026-002', 'title' => 'Completed initiative', 'hgdg_score' => 20.02, 'proposal_pdf' => 'https://gad.example.test/proposal.pdf', 'hgdg_pdf' => 'https://gad.example.test/hgdg.pdf'],
                 [...$proposal, 'id' => 3, 'reference' => 'SG-2026-003', 'status' => 'pending', 'progress_status' => 'in_progress', 'hgdg_score' => 20],
             ],
             'beneficiaries' => [
@@ -76,10 +88,13 @@ class GadWarehouseTest extends TestCase
         $this->assertSame(35, (int) $cohort['beneficiaryTotal']);
         $this->assertSame(1, $cohort['genderResponsiveTotal']);
         $this->assertSame(10, $cohort['proposalRows']->perPage());
-        $this->assertSame(3, (int) DB::connection('qams_warehouse')->table('fact_gad_employee_login')->sum('login_count'));
+        $this->assertSame(3, (int) DB::connection('qams_warehouse')->table('gad_f_employee_login')->sum('login_count'));
         $this->assertSame(1, $cohort['accomplishments']->total());
         $this->assertSame(10, $cohort['accomplishments']->perPage());
         $this->assertSame(2, $cohort['accomplishmentTotal']);
+        $this->assertSame('https://gad.example.test/proposal.pdf', $cohort['proposalRows']->firstWhere('proposal_id', 2)->proposal_pdf);
+        $this->assertNull($cohort['proposalRows']->firstWhere('proposal_id', 1)->proposal_pdf);
+        $this->assertSame('https://gad.example.test/accomplishment.pdf', $cohort['accomplishments']->items()[0]->accomplishment_pdf_file);
 
         $this->withoutVite()->actingAs(User::factory()->make())
             ->get(route('qams.system', ['system' => 'gender-and-development-system', 'month' => 10, 'campus' => 1, 'department' => 10]))
@@ -98,6 +113,12 @@ class GadWarehouseTest extends TestCase
             ->assertSeeHtml('class="qams-gad-proposal-title" title="Campus workshop for local communities">Campus workshop for local communities</span>')
             ->assertDontSee('SG-2026-003')
             ->assertSee('Accomplishment Reports')
+            ->assertSeeHtml('data-gad-proposal-pdf="https://gad.example.test/proposal.pdf"')
+            ->assertSeeHtml('data-gad-hgdg-pdf="https://gad.example.test/hgdg.pdf"')
+            ->assertSeeHtml('data-gad-pdf="https://gad.example.test/accomplishment.pdf"')
+            ->assertSeeHtml('id="gad-pdf-preview"')
+            ->assertDontSeeHtml('href="https://gad.example.test/proposal.pdf"')
+            ->assertDontSeeHtml('href="https://gad.example.test/accomplishment.pdf"')
             ->assertDontSee('Pending report venue');
 
         try {

@@ -22,7 +22,7 @@ class GadWarehouseAnalytics
                 return null;
             }
 
-            $total = $warehouse->table('fact_gad_proposal')->where('is_submitted', true)
+            $total = $warehouse->table('gad_f_proposal')->where('is_submitted', true)
                 ->whereBetween('hgdg_score', self::RESPONSIVE_SCORE_RANGE)->count();
 
             return [
@@ -45,16 +45,16 @@ class GadWarehouseAnalytics
                 return null;
             }
 
-            $base = $warehouse->table('fact_gad_proposal as f')->where('f.is_submitted', true);
+            $base = $warehouse->table('gad_f_proposal as f')->where('f.is_submitted', true);
             $years = (clone $base)->whereNotNull('f.submitted_at')
                 ->selectRaw('DISTINCT SUBSTR(f.submitted_at, 1, 4) as submission_year')
                 ->orderByDesc('submission_year')->pluck('submission_year')->map(fn ($year) => (int) $year);
             $year = $years->containsStrict($filters['year']) ? $filters['year'] : ($years->first() ?? now('Asia/Manila')->year);
             $month = $filters['month'];
-            $campuses = $warehouse->table('dim_gad_campus')->orderBy('id')->pluck('name', 'id');
+            $campuses = $warehouse->table('gad_dim_campus')->orderBy('id')->pluck('name', 'id');
             $campusId = $campuses->has($filters['campus']) ? $filters['campus'] : null;
             $departments = $campusId === null ? collect() : (clone $base)
-                ->join('dim_gad_department as d', 'd.id', '=', 'f.department_id')
+                ->join('gad_dim_department as d', 'd.id', '=', 'f.department_id')
                 ->where('f.campus_id', $campusId)->select('d.id', 'd.name')->distinct()->orderBy('d.name')->pluck('d.name', 'd.id');
             $departmentId = $departments->has($filters['department']) ? $filters['department'] : null;
             $periodStart = sprintf('%04d-%02d-01', $year, $month ?? 1);
@@ -65,19 +65,20 @@ class GadWarehouseAnalytics
                 ->when($campusId !== null, fn ($query) => $query->where('f.campus_id', $campusId))
                 ->when($departmentId !== null, fn ($query) => $query->where('f.department_id', $departmentId));
 
-            $beneficiaries = $warehouse->table('fact_gad_proposal_beneficiary')
+            $beneficiaries = $warehouse->table('gad_f_proposal_beneficiary')
                 ->selectRaw('proposal_id, SUM(beneficiary_count) AS beneficiary_total')->groupBy('proposal_id');
-            $reports = $warehouse->table('fact_gad_accomplishment')
+            $reports = $warehouse->table('gad_f_accomplishment')
                 ->selectRaw("proposal_id, MAX(CASE WHEN review_status = 'approved' THEN 1 ELSE 0 END) AS completed")
                 ->groupBy('proposal_id');
-            $proposals = (clone $cohort)->join('dim_gad_proposal as p', 'p.id', '=', 'f.proposal_id')
-                ->leftJoin('dim_gad_department as d', 'd.id', '=', 'f.department_id')
+            $proposals = (clone $cohort)->join('gad_dim_proposal as p', 'p.id', '=', 'f.proposal_id')
+                ->leftJoin('gad_dim_department as d', 'd.id', '=', 'f.department_id')
                 ->leftJoinSub($beneficiaries, 'b', 'b.proposal_id', '=', 'f.proposal_id')
                 ->leftJoinSub($reports, 'a', 'a.proposal_id', '=', 'f.proposal_id')
                 ->orderByDesc('f.submitted_at')->orderByDesc('f.proposal_id')->get([
                     'f.proposal_id', 'f.campus_id', 'f.submitted_at', 'f.proposed_on', 'f.budget', 'f.attribution',
                     'f.ends_on', 'f.schedule_windows', 'f.status', 'p.reference', 'p.title', 'p.location',
-                    'd.name as department', 'b.beneficiary_total', 'a.completed', 'f.hgdg_score',
+                    'd.name as department', 'b.beneficiary_total', 'a.completed', 'f.hgdg_score', 'f.proposal_pdf',
+                    'f.hgdg_pdf',
                 ]);
 
             $empty = array_fill_keys(self::STATUSES, 0);
@@ -104,11 +105,11 @@ class GadWarehouseAnalytics
                 }
             }
 
-            $accomplishmentQuery = $warehouse->table('fact_gad_accomplishment as a')
+            $accomplishmentQuery = $warehouse->table('gad_f_accomplishment as a')
                 ->joinSub((clone $cohort)->select('f.proposal_id'), 'cohort', 'cohort.proposal_id', '=', 'a.proposal_id');
             $accomplishmentTotal = (clone $accomplishmentQuery)->count();
             $accomplishments = $accomplishmentQuery->where('a.review_status', 'approved')
-                ->join('dim_gad_proposal as p', 'p.id', '=', 'a.proposal_id')
+                ->join('gad_dim_proposal as p', 'p.id', '=', 'a.proposal_id')
                 ->orderByDesc('a.submitted_at')->orderByDesc('a.id')
                 ->paginate(10, ['a.*', 'p.reference', 'p.title'], 'accomplishment_page')->withQueryString();
             $proposalPage = LengthAwarePaginator::resolveCurrentPage('proposal_page');

@@ -56,7 +56,9 @@ document.querySelectorAll('[data-confirm-pillar]').forEach(form => {
   });
 });
 
-document.querySelectorAll('[data-confirm-logout]').forEach(form => {
+document.querySelectorAll('[data-confirm-logout], [data-confirm-quality-form-delete]').forEach(form => {
+  const documentName = form.dataset.confirmQualityFormDelete;
+  const deleting = documentName !== undefined;
   let confirmationOpen = false;
 
   form.addEventListener('submit', async event => {
@@ -73,9 +75,14 @@ document.querySelectorAll('[data-confirm-logout]').forEach(form => {
     try {
       result = await Swal.fire({
         ...confirmationOptions,
-        title: 'Log out?',
-        text: 'You will need to sign in again to continue.',
-        confirmButtonText: 'Log out',
+        ...(deleting && {
+          icon: 'warning',
+          iconColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim(),
+          confirmButtonColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim()
+        }),
+        title: deleting ? 'Delete form?' : 'Log out?',
+        text: deleting ? `Remove “${documentName}” from the Quality Forms library?` : 'You will need to sign in again to continue.',
+        confirmButtonText: deleting ? 'Delete form' : 'Log out',
         cancelButtonText: 'Cancel'
       });
     } finally {

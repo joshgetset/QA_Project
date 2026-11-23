@@ -178,11 +178,11 @@
             <p class="mb-0 text-body-secondary">Proposal details and beneficiary counts for the selected cohort.</p>
         </div>
         <section class="card mb-4" id="gad-proposals" aria-labelledby="gad-proposals-title">
-            <div class="table-responsive overflow-x-auto" tabindex="0" role="region" aria-label="Proposals table">
+            <div class="table-responsive qams-gad-proposals-scroll" tabindex="0" role="region" aria-label="Proposals table">
                 <table class="table mb-0 align-middle">
                     <thead>
                         <tr>
-                            <th scope="col" class="text-nowrap">GAD Ref Number</th>
+                            <th scope="col">GAD Ref Number</th>
                             <th scope="col">Title</th>
                             <th scope="col">Proposed date</th>
                             <th scope="col">Budget</th>
@@ -194,7 +194,11 @@
                     </thead>
                     <tbody>
                         @forelse ($gad['proposalRows'] as $proposal)
-                            <tr>
+                            <tr @if ($proposal->proposal_pdf || $proposal->hgdg_pdf)
+                                tabindex="0" aria-haspopup="dialog" aria-describedby="gad-pdf-preview-instructions"
+                                data-gad-documents data-gad-reference="{{ $proposal->reference }}"
+                                data-gad-proposal-pdf="{{ $proposal->proposal_pdf }}" data-gad-hgdg-pdf="{{ $proposal->hgdg_pdf }}"
+                            @endif>
                                 <th scope="row" class="text-nowrap">{{ $proposal->reference }}</th>
                                 <td><span class="qams-gad-proposal-title" title="{{ $proposal->title }}">{{ $proposal->title }}</span></td>
                                 <td class="text-nowrap">{{ $proposal->proposed_on ?? '—' }}</td><td>{{ $money($proposal->budget) }}</td>
@@ -208,9 +212,9 @@
                     </tbody>
                 </table>
             </div>
-            @if ($gad['proposalRows']->hasPages())
-                <div class="card-footer pb-0">{{ $gad['proposalRows']->fragment('gad-proposals')->links('pagination::bootstrap-5') }}</div>
-            @endif
+            <div class="card-footer pb-0" @if (! $gad['proposalRows']->hasPages()) hidden @endif>
+                {{ $gad['proposalRows']->fragment('gad-proposals')->links('pagination::bootstrap-5') }}
+            </div>
         </section>
 
         <div class="qams-analytics-section mb-3">
@@ -222,7 +226,7 @@
                 <table class="table mb-0 align-middle">
                     <thead>
                         <tr>
-                            <th scope="col" class="text-nowrap">GAD Ref Number</th>
+                            <th scope="col">GAD Ref Number</th>
                             <th scope="col">Proposal</th>
                             <th scope="col">Actual end date</th>
                             <th scope="col">Participants</th>
@@ -233,7 +237,7 @@
                     </thead>
                     <tbody>
                         @forelse ($gad['accomplishments'] as $report)
-                            <tr>
+                            <tr @if ($report->accomplishment_pdf_file) tabindex="0" aria-haspopup="dialog" aria-describedby="gad-pdf-preview-instructions" data-gad-pdf="{{ $report->accomplishment_pdf_file }}" data-gad-pdf-title="Accomplishment Report PDF · {{ $report->reference }}" @endif>
                                 <th scope="row" class="text-nowrap">{{ $report->reference }}</th>
                                 <td><span class="qams-gad-proposal-title" title="{{ $report->title }}">{{ $report->title }}</span></td>
                                 <td class="text-nowrap">{{ $report->ended_on ?? '—' }}</td>
@@ -251,5 +255,45 @@
                 <div class="card-footer pb-0">{{ $gad['accomplishments']->fragment('gad-accomplishments')->links('pagination::bootstrap-5') }}</div>
             @endif
         </section>
+
+        <span id="gad-pdf-preview-instructions" hidden>Press Enter or Space to open documents.</span>
+        <div class="modal fade" id="gad-document-picker" tabindex="-1" aria-labelledby="gad-document-picker-title" aria-hidden="true">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="gad-document-picker-title">Proposal documents</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body d-grid gap-2">
+                        <button type="button" class="btn btn-outline-primary justify-content-start" data-gad-document="gadProposalPdf">
+                            <i class="icon-base ri ri-file-pdf-line me-2" aria-hidden="true"></i>Proposal PDF
+                        </button>
+                        <button type="button" class="btn btn-outline-primary justify-content-start" data-gad-document="gadHgdgPdf">
+                            <i class="icon-base ri ri-file-pdf-line me-2" aria-hidden="true"></i>HGDG PDF
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal fade" id="gad-pdf-preview" tabindex="-1" aria-labelledby="gad-pdf-preview-title" aria-hidden="true"
+            data-google-client-id="{{ config('services.google.client_id') }}"
+            data-google-login-hint="{{ auth()->user()?->email }}"
+            data-drive-session="{{ hash_hmac('sha256', session()->getId(), config('app.key')) }}">
+            <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="gad-pdf-preview-title">PDF Preview</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body p-0">
+                        <iframe class="qams-gad-pdf-preview w-100 border-0" title="PDF Preview" referrerpolicy="no-referrer" hidden></iframe>
+                        <div class="p-4" data-gad-drive-panel hidden>
+                            <p aria-live="polite" data-gad-drive-status></p>
+                            <button type="button" class="btn btn-primary d-none" data-gad-drive-authorize>Authorize Google Drive</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 @endif

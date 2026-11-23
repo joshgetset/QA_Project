@@ -7,6 +7,12 @@ use RuntimeException;
 
 class GadSourceExport
 {
+    private const SAMPLE_PROPOSAL_REFERENCES = [
+        'SG-2026-00010',
+        'TO-2026-00024',
+        'SG-2026-00199',
+    ];
+
     public function snapshot(): array
     {
         $database = config('gad.source_database');
@@ -17,7 +23,10 @@ class GadSourceExport
         $source = DB::connection(config('gad.source_connection'));
 
         return $source->transaction(function () use ($source, $database): array {
-            $proposals = $source->table("$database.proposal as p")->whereNull('p.deleted_at');
+            $proposals = $source->table("$database.proposal as p")
+                ->whereNull('p.deleted_at')
+                ->where(fn ($query) => $query->whereNotIn('p.tracking_no', self::SAMPLE_PROPOSAL_REFERENCES)
+                    ->orWhereNull('p.tracking_no'));
             $scores = $source->table("$database.hgdg_proposal_evaluation")
                 ->whereNull('deleted_at')
                 ->selectRaw('proposal_id, total_score, ROW_NUMBER() OVER (PARTITION BY proposal_id ORDER BY COALESCE(updated_at, created_at) DESC, evaluation_ID DESC) AS score_rank');
@@ -35,6 +44,7 @@ class GadSourceExport
                         'p.created_at as submitted_at', 'p.budget', 'p.location', 'p.gad_attribution as attribution',
                         'p.department_id', 'p.department_name', 'd.name as department_lookup', 'p.campus_id',
                         'p.status', 'p.progress_status', 'p.schedule_type', 'p.schedules', 'hgdg.total_score as hgdg_score',
+                        'p.proposal_pdf', 'p.hgdg_pdf',
                     ])->all(),
                 'beneficiaries' => $source->table("$database.proposal_beneficiaries as b")
                     ->joinSub((clone $proposals)->select('p.proposal_id'), 'p', 'b.proposal_id', '=', 'p.proposal_id')
@@ -50,6 +60,7 @@ class GadSourceExport
                         'a.id', 'a.proposal_id', 'a.status', 'a.gad_review_status as review_status', 'a.submitted_at',
                         'a.actual_date_ended as ended_on', 'a.actual_location as location', 'a.total_participants as participants',
                         'a.approved_budget', 'a.actual_budget_use', 'a.gad_ar_attribution_amount as attribution',
+                        'a.accomplishment_pdf_file',
                     ])->all(),
                 'employee_logins' => $source->table("$database.activity_log")
                     ->where('event', 'privileged_login')

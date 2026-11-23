@@ -39,16 +39,25 @@ class GadWarehouseSynchronizer
                 }
 
                 $counts = [
-                    'proposal_count' => count($tables['fact_gad_proposal']),
-                    'beneficiary_row_count' => count($tables['fact_gad_proposal_beneficiary']),
-                    'accomplishment_count' => count($tables['fact_gad_accomplishment']),
-                    'employee_login_row_count' => count($tables['fact_gad_employee_login']),
+                    'proposal_count' => count($tables['gad_f_proposal']),
+                    'beneficiary_row_count' => count($tables['gad_f_proposal_beneficiary']),
+                    'accomplishment_count' => count($tables['gad_f_accomplishment']),
+                    'employee_login_row_count' => count($tables['gad_f_employee_login']),
                 ];
                 $warehouse->table('gad_warehouse_sync_runs')->insert(['completed_at' => now(), ...$counts]);
 
                 return $counts;
             });
         });
+    }
+
+    private function pdfUrl(mixed $value): ?string
+    {
+        $url = is_string($value) ? trim($value) : '';
+
+        return filter_var($url, FILTER_VALIDATE_URL)
+            && in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true)
+            ? $url : null;
     }
 
     private function transform(mixed $payload): array
@@ -100,6 +109,8 @@ class GadWarehouseSynchronizer
                     && ($row['progress_status'] === 'completed' || in_array($status, ['approved', 'returned', 'resubmitted', 'rejected'], true)),
                 'budget' => $row['budget'], 'attribution' => $row['attribution'],
                 'hgdg_score' => $row['hgdg_score'],
+                'proposal_pdf' => $this->pdfUrl($row['proposal_pdf'] ?? null),
+                'hgdg_pdf' => $this->pdfUrl($row['hgdg_pdf'] ?? null),
             ];
         }
         foreach ($payload['beneficiaries'] as $row) {
@@ -119,6 +130,7 @@ class GadWarehouseSynchronizer
                 'ended_on' => $row['ended_on'], 'location' => $row['location'], 'participants' => $row['participants'],
                 'approved_budget' => $row['approved_budget'], 'actual_budget_use' => $row['actual_budget_use'],
                 'attribution' => $row['attribution'],
+                'accomplishment_pdf_file' => $this->pdfUrl($row['accomplishment_pdf_file'] ?? null),
             ];
         }
         foreach ($payload['employee_logins'] as $row) {
@@ -128,15 +140,15 @@ class GadWarehouseSynchronizer
         }
 
         return [
-            'dim_gad_campus' => array_values($campuses),
-            'dim_gad_department' => array_values($departments),
-            'dim_gad_proposal' => array_values($proposals),
-            'dim_gad_beneficiary' => array_values($types),
-            'dim_gad_employee' => array_values($employees),
-            'fact_gad_proposal' => $proposalFacts,
-            'fact_gad_proposal_beneficiary' => $beneficiaryFacts,
-            'fact_gad_accomplishment' => $accomplishmentFacts,
-            'fact_gad_employee_login' => $loginFacts,
+            'gad_dim_campus' => array_values($campuses),
+            'gad_dim_department' => array_values($departments),
+            'gad_dim_proposal' => array_values($proposals),
+            'gad_dim_beneficiary' => array_values($types),
+            'gad_dim_employee' => array_values($employees),
+            'gad_f_proposal' => $proposalFacts,
+            'gad_f_proposal_beneficiary' => $beneficiaryFacts,
+            'gad_f_accomplishment' => $accomplishmentFacts,
+            'gad_f_employee_login' => $loginFacts,
         ];
     }
 

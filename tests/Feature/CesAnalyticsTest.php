@@ -112,14 +112,14 @@ class CesAnalyticsTest extends TestCase
             $table->unsignedBigInteger('campus_id');
             $table->string('status');
         });
-        $schema->create('dim_campus', function (Blueprint $table) {
+        $schema->create('qams_dim_campus', function (Blueprint $table) {
             $table->id();
             $table->string('campus_code');
             $table->string('campus_name');
             $table->string('source_database');
             $table->boolean('income_available')->default(false);
         });
-        $schema->create('dim_academic_period', function (Blueprint $table) {
+        $schema->create('ces_dim_academic_period', function (Blueprint $table) {
             $table->id();
             $table->string('academic_year');
             $table->string('semester');
@@ -132,13 +132,13 @@ class CesAnalyticsTest extends TestCase
             $table->boolean('has_stage_table');
             $table->boolean('has_graduation_period');
         });
-        $schema->create('dim_ces_program', function (Blueprint $table) {
+        $schema->create('ces_dim_program', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('campus_id');
             $table->string('college_name')->nullable();
             $table->string('course_title')->nullable();
         });
-        $schema->create('dim_ces_student', function (Blueprint $table) {
+        $schema->create('ces_dim_student', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('campus_id');
             $table->string('sex')->nullable();
@@ -148,19 +148,19 @@ class CesAnalyticsTest extends TestCase
             $table->boolean('is_first_generation');
             $table->decimal('annual_income', 14, 2)->nullable();
         });
-        $schema->create('dim_ces_scholarship', function (Blueprint $table) {
+        $schema->create('ces_dim_scholarship', function (Blueprint $table) {
             $table->string('source_name')->nullable();
             $table->id();
             $table->string('canonical_name')->nullable();
         });
-        $schema->create('fact_ces_enrollment', function (Blueprint $table) {
+        $schema->create('ces_f_enrolment', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('campus_id');
             $table->unsignedBigInteger('academic_period_id');
             $table->unsignedBigInteger('student_id');
             $table->unsignedBigInteger('program_id')->nullable();
         });
-        $schema->create('fact_ces_registration', function (Blueprint $table) {
+        $schema->create('ces_f_registration', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('campus_id');
             $table->unsignedBigInteger('academic_period_id')->nullable();
@@ -174,7 +174,7 @@ class CesAnalyticsTest extends TestCase
             $table->string('tes_value')->nullable();
             $table->string('unifast_paid_value')->nullable();
         });
-        $schema->create('fact_ces_graduation', function (Blueprint $table) {
+        $schema->create('ces_f_graduation', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('campus_id');
             $table->unsignedBigInteger('academic_period_id')->nullable();
@@ -189,7 +189,7 @@ class CesAnalyticsTest extends TestCase
             'status' => 'succeeded',
             'completed_at' => '2026-11-16 00:00:00',
         ]);
-        $warehouse->table('dim_campus')->insert([
+        $warehouse->table('qams_dim_campus')->insert([
             ['id' => 1, 'campus_code' => 'sogod', 'campus_name' => 'Sogod', 'source_database' => 'enrolment_sogod', 'income_available' => true],
             ['id' => 2, 'campus_code' => 'maasin', 'campus_name' => 'Maasin', 'source_database' => 'enrolment_maasin', 'income_available' => false],
         ]);
@@ -197,7 +197,7 @@ class CesAnalyticsTest extends TestCase
             ['run_id' => 1, 'campus_id' => 1, 'status' => 'succeeded'],
             ['run_id' => 1, 'campus_id' => 2, 'status' => 'succeeded'],
         ]);
-        $warehouse->table('dim_academic_period')->insert([
+        $warehouse->table('ces_dim_academic_period')->insert([
             ['id' => 10, 'academic_year' => '2026', 'semester' => '1'],
             ['id' => 11, 'academic_year' => '2026', 'semester' => '2'],
             ['id' => 12, 'academic_year' => '2025', 'semester' => '2'],
@@ -209,30 +209,30 @@ class CesAnalyticsTest extends TestCase
             ['campus_id' => 1, 'academic_period_id' => 13, 'has_grade_table' => true, 'has_stage_table' => false, 'has_graduation_period' => false],
             ['campus_id' => 2, 'academic_period_id' => 10, 'has_grade_table' => true, 'has_stage_table' => false, 'has_graduation_period' => false],
         ]);
-        $warehouse->table('dim_ces_program')->insert([
+        $warehouse->table('ces_dim_program')->insert([
             ['id' => 1, 'campus_id' => 1, 'college_name' => 'Education', 'course_title' => 'Bachelor of Education'],
             ['id' => 2, 'campus_id' => 2, 'college_name' => 'Education', 'course_title' => 'Bachelor of Education'],
         ]);
-        $warehouse->table('dim_ces_student')->insert([
+        $warehouse->table('ces_dim_student')->insert([
             ['id' => 1, 'campus_id' => 1, 'sex' => 'F', 'nationality' => 'Korean', 'disability' => '', 'is_four_ps_beneficiary' => true, 'is_first_generation' => true, 'annual_income' => 1],
             ['id' => 2, 'campus_id' => 1, 'sex' => 'Male', 'nationality' => 'Filipino', 'disability' => 'Yes', 'is_four_ps_beneficiary' => false, 'is_first_generation' => false, 'annual_income' => null],
             ['id' => 3, 'campus_id' => 2, 'sex' => 'F', 'nationality' => 'Philippines', 'disability' => '', 'is_four_ps_beneficiary' => false, 'is_first_generation' => false, 'annual_income' => null],
         ]);
-        $warehouse->table('dim_ces_scholarship')->insert([
+        $warehouse->table('ces_dim_scholarship')->insert([
             ['id' => 101, 'canonical_name' => 'CHEDMerit'],
             ['id' => 102, 'canonical_name' => 'TES'],
         ]);
-        $warehouse->table('fact_ces_enrollment')->insert([
+        $warehouse->table('ces_f_enrolment')->insert([
             ['campus_id' => 1, 'academic_period_id' => 10, 'student_id' => 1, 'program_id' => 1],
             ['campus_id' => 1, 'academic_period_id' => 10, 'student_id' => 2, 'program_id' => 1],
             ['campus_id' => 2, 'academic_period_id' => 10, 'student_id' => 3, 'program_id' => 2],
             ['campus_id' => 1, 'academic_period_id' => 13, 'student_id' => 1, 'program_id' => 1],
         ]);
-        $warehouse->table('fact_ces_registration')->insert([
+        $warehouse->table('ces_f_registration')->insert([
             ['campus_id' => 1, 'academic_period_id' => 10, 'student_id' => 1, 'program_id' => 1, 'scholarship_id' => 101, 'source_school_year' => '2026', 'source_student_status' => 'New', 'source_scholarship_id' => 'SCH-1', 'is_finalized' => true, 'tes_value' => '0', 'unifast_paid_value' => '0'],
             ['campus_id' => 1, 'academic_period_id' => 10, 'student_id' => 2, 'program_id' => 1, 'scholarship_id' => 102, 'source_school_year' => '2026', 'source_student_status' => 'Continuing', 'source_scholarship_id' => 'SCH-2', 'is_finalized' => true, 'tes_value' => '0', 'unifast_paid_value' => '0'],
         ]);
-        $warehouse->table('fact_ces_graduation')->insert([
+        $warehouse->table('ces_f_graduation')->insert([
             ['campus_id' => 1, 'academic_period_id' => 10, 'student_id' => 1, 'program_id' => 1, 'is_graduation_applicant' => true],
             ['campus_id' => 1, 'academic_period_id' => 11, 'student_id' => 1, 'program_id' => 1, 'is_graduation_applicant' => false],
         ]);
@@ -268,7 +268,7 @@ class CesAnalyticsTest extends TestCase
         $this->assertFalse($payload['partial']);
         $this->assertSame('2026', $payload['selected']['year']);
 
-        $warehouse->table('fact_ces_registration')->insert([
+        $warehouse->table('ces_f_registration')->insert([
             ['campus_id' => 1, 'academic_period_id' => 10, 'student_id' => 1, 'program_id' => 1, 'scholarship_id' => 102, 'source_scholarship_id' => 'SCH-2', 'is_finalized' => true, 'tes_value' => '0'],
             ['campus_id' => 2, 'academic_period_id' => 10, 'student_id' => 3, 'program_id' => 2, 'scholarship_id' => null, 'source_scholarship_id' => null, 'is_finalized' => true, 'tes_value' => '1'],
         ]);
@@ -284,10 +284,10 @@ class CesAnalyticsTest extends TestCase
         $this->assertSame(1, $breakdown['Multiple Scholarships']);
         $this->assertSame(1, $breakdown['Other or Unspecified Aid']);
 
-        $warehouse->table('dim_ces_scholarship')->insert([
+        $warehouse->table('ces_dim_scholarship')->insert([
             'id' => 103, 'source_name' => 'Academic Scholar',
         ]);
-        $warehouse->table('fact_ces_registration')->insert([
+        $warehouse->table('ces_f_registration')->insert([
             'campus_id' => 2, 'academic_period_id' => 10, 'student_id' => 3, 'program_id' => 2,
             'scholarship_id' => 103, 'source_scholarship_id' => 'SCH-3', 'is_finalized' => true,
         ]);

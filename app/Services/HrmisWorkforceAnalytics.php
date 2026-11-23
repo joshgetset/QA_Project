@@ -71,8 +71,8 @@ class HrmisWorkforceAnalytics
             return null;
         }
 
-        $facts = $warehouse->table('fact_hrmis_employee_snapshot as f')
-            ->join('dim_hrmis_source_campus as campus', 'f.campus_id', '=', 'campus.id')
+        $facts = $warehouse->table('hrmis_f_employee_snapshot as f')
+            ->join('hrmis_dim_source_campus as campus', 'f.campus_id', '=', 'campus.id')
             ->where('f.sync_run_id', $snapshot->id)
             ->whereIn('campus.source_campus_id', array_keys(config('hrmis.campus_codes')));
         $campuses = (clone $facts)
@@ -92,10 +92,10 @@ class HrmisWorkforceAnalytics
         ];
         $groups = $facts
             ->when($campusId !== null, fn ($query) => $query->where('f.campus_id', $campusId))
-            ->leftJoin('dim_hrmis_position as position', 'f.position_id', '=', 'position.id')
-            ->join('dim_hrmis_employment_status as status', 'f.employment_status_id', '=', 'status.id')
-            ->join('dim_hrmis_education as education', 'f.education_id', '=', 'education.id')
-            ->join('dim_hrmis_gender as gender', 'f.gender_id', '=', 'gender.id')
+            ->leftJoin('hrmis_dim_position as position', 'f.position_id', '=', 'position.id')
+            ->join('hrmis_dim_employment_status as status', 'f.employment_status_id', '=', 'status.id')
+            ->join('hrmis_dim_education as education', 'f.education_id', '=', 'education.id')
+            ->join('hrmis_dim_gender as gender', 'f.gender_id', '=', 'gender.id')
             ->select($groupColumns)
             ->selectRaw('SUM(f.employee_count) AS employees')
             ->groupBy($groupColumns)

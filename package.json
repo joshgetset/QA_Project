@@ -87,6 +87,7 @@
     ]
   },
   "dependencies": {
+    "@fontsource/poppins": "5.3.0",
     "@iconify/json": "^2.2.392",
     "@iconify/tools": "^4.1.4",
     "@iconify/types": "^2.0.0",
@@ -94,8 +95,10 @@
     "@popperjs/core": "^2.11.8",
     "apexcharts": "~4.2.0",
     "bootstrap": "~5.3.3",
+    "docx-preview": "0.4.1",
     "highlight.js": "~11.10.0",
     "jquery": "~3.7.1",
+    "jszip": "3.10.2",
     "masonry-layout": "~4.2.2",
     "node-waves": "~0.7.6",
     "perfect-scrollbar": "~1.5.6",
