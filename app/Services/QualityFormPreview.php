@@ -14,7 +14,7 @@ class QualityFormPreview
     private const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private const DRAWING = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
 
-    public function sections(string $path, bool $includeSharedImages = true): array
+    public function sections(string $path, bool $includeSharedImages = true, bool $includeDocumentFields = true): array
     {
         $sections = ['header' => [], 'footer' => []];
         $package = new ZipArchive();
@@ -65,7 +65,7 @@ class QualityFormPreview
                         }
                     }
                 }
-                $sections[$part[1]][basename($name)] = $this->render($xml->documentElement, $images);
+                $sections[$part[1]][basename($name)] = $this->render($xml->documentElement, $images, $includeDocumentFields);
             }
         } finally {
             $package->close();
@@ -83,7 +83,7 @@ class QualityFormPreview
             ? $xml : null;
     }
 
-    private function render(DOMElement $node, array $images): string
+    private function render(DOMElement $node, array $images, bool $includeDocumentFields): string
     {
         if (in_array($node->localName, ['blip', 'imagedata'], true)) {
             $id = $node->getAttributeNS(self::OFFICE_REL, 'embed') ?: $node->getAttributeNS(self::OFFICE_REL, 'id');
@@ -117,7 +117,7 @@ class QualityFormPreview
         if ($node->localName === 'AlternateContent') {
             foreach ($node->childNodes as $child) {
                 if ($child instanceof DOMElement) {
-                    $preview = $this->render($child, $images);
+                    $preview = $this->render($child, $images, $includeDocumentFields);
                     if (trim(strip_tags($preview, '<img>')) !== '') {
                         return $preview;
                     }
@@ -130,7 +130,7 @@ class QualityFormPreview
         $content = '';
         foreach ($node->childNodes as $child) {
             if ($child instanceof DOMElement) {
-                $content .= $this->render($child, $images);
+                $content .= $this->render($child, $images, $includeDocumentFields);
             }
         }
 
@@ -138,7 +138,7 @@ class QualityFormPreview
             'tbl' => $this->table($node, $content),
             'tr' => '<tr>'.$content.'</tr>',
             'tc' => '<td colspan="'.max(1, min(63, (int) $this->property($node, 'tcPr')?->getElementsByTagNameNS(self::WORD, 'gridSpan')->item(0)?->getAttributeNS(self::WORD, 'val'))).'">'.$content.'</td>',
-            'p' => $this->paragraph($node, $content),
+            'p' => $this->paragraph($node, $content, $includeDocumentFields),
             'r' => $this->run($node, $content),
             'br' => '<br>',
             'tab' => '&emsp;',
@@ -166,9 +166,13 @@ class QualityFormPreview
         return '<table class="table table-sm table-bordered mb-1">'.$columns.'<tbody>'.$content.'</tbody></table>';
     }
 
-    private function paragraph(DOMElement $node, string $content): string
+    private function paragraph(DOMElement $node, string $content, bool $includeDocumentFields): string
     {
         if ($node->ownerDocument->documentElement->localName === 'ftr' && ($lines = $this->footerFields->lines($node))) {
+            if (! $includeDocumentFields) {
+                return '';
+            }
+
             $fields = '';
             foreach ($lines as $line) {
                 $fields .= '<label class="quality-form-footer-field"><span>'.e($line['label']).'</span>'

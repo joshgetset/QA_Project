@@ -56,41 +56,37 @@ document.querySelectorAll('[data-confirm-pillar]').forEach(form => {
   });
 });
 
-document.querySelectorAll('[data-confirm-logout], [data-confirm-quality-form-delete]').forEach(form => {
+const openConfirmations = new WeakSet();
+
+document.addEventListener('submit', async event => {
+  const form = event.target;
+  if (!form.matches('[data-confirm-logout], [data-confirm-quality-form-delete]')) return;
   const documentName = form.dataset.confirmQualityFormDelete;
   const deleting = documentName !== undefined;
-  let confirmationOpen = false;
 
-  form.addEventListener('submit', async event => {
-    if (confirmationOpen) {
-      event.preventDefault();
+  event.preventDefault();
+  if (openConfirmations.has(form)) return;
+  openConfirmations.add(form);
+  let result;
 
-      return;
-    }
+  try {
+    result = await Swal.fire({
+      ...confirmationOptions,
+      ...(deleting && {
+        icon: 'warning',
+        iconColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim(),
+        confirmButtonColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim()
+      }),
+      title: deleting ? 'Delete form?' : 'Log out?',
+      text: deleting ? `Remove “${documentName}” from the Quality Forms library?` : 'You will need to sign in again to continue.',
+      confirmButtonText: deleting ? 'Delete form' : 'Log out',
+      cancelButtonText: 'Cancel'
+    });
+  } finally {
+    openConfirmations.delete(form);
+  }
 
-    event.preventDefault();
-    confirmationOpen = true;
-    let result;
-
-    try {
-      result = await Swal.fire({
-        ...confirmationOptions,
-        ...(deleting && {
-          icon: 'warning',
-          iconColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim(),
-          confirmButtonColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim()
-        }),
-        title: deleting ? 'Delete form?' : 'Log out?',
-        text: deleting ? `Remove “${documentName}” from the Quality Forms library?` : 'You will need to sign in again to continue.',
-        confirmButtonText: deleting ? 'Delete form' : 'Log out',
-        cancelButtonText: 'Cancel'
-      });
-    } finally {
-      confirmationOpen = false;
-    }
-
-    if (result.isConfirmed) {
-      HTMLFormElement.prototype.submit.call(form);
-    }
-  });
+  if (result.isConfirmed) {
+    HTMLFormElement.prototype.submit.call(form);
+  }
 });

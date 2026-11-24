@@ -1,3 +1,23 @@
+.quality-form-scope-option {
+  border: 1px solid var(--bs-border-color);
+  cursor: pointer;
+}
+
+.quality-form-scope-option:has(input:checked) {
+  background-color: rgba(var(--bs-primary-rgb), 0.07);
+  border-color: var(--bs-primary);
+  color: var(--bs-primary);
+}
+
+#quality-forms-results tbody tr {
+  block-size: 4rem;
+}
+
+#quality-forms-results tbody tr > * {
+  padding-block: 0.375rem;
+  line-height: 1.25;
+}
+
 .quality-form-design {
   position: relative;
   inline-size: 100%;
@@ -47,6 +67,12 @@
 .quality-form-motto,
 .quality-form-motto span {
   font-size: min(10pt, 1.55cqw) !important;
+}
+
+.quality-form-design-content .quality-form-motto,
+.quality-form-design-content .quality-form-motto span {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
 }
 
 .quality-form-design-image {
@@ -104,6 +130,10 @@
   inline-size: 100%;
   block-size: min(68dvh, 48rem);
   border: 0;
+}
+
+[data-preview-layout-controls][hidden] {
+  display: none;
 }
 
 .quality-forms-import-dialog {

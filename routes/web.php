@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\QualityFormsDriveSetupController;
 use App\Http\Controllers\authentications\ForgotPasswordBasic;
 use App\Http\Controllers\authentications\RegisterBasic;
 use App\Http\Controllers\cards\CardBasic;
@@ -59,16 +60,23 @@ Route::post('/logout', [GoogleAuthController::class, 'logout'])->middleware('aut
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [Analytics::class, 'index'])->name('dashboard-analytics');
     Route::get('/quality-forms', [QualityFormsController::class, 'index'])->name('quality-forms');
+    Route::get('/quality-forms/drive-setup', [QualityFormsDriveSetupController::class, 'start'])->middleware('signed')->name('quality-forms.drive-setup');
+    Route::get('/quality-forms/drive-setup/callback', [QualityFormsDriveSetupController::class, 'callback'])->name('quality-forms.drive-setup.callback');
+    Route::get('/quality-forms/drive-setup/folder', [QualityFormsDriveSetupController::class, 'folder'])->name('quality-forms.drive-setup.folder');
+    Route::post('/quality-forms/drive-setup/approve', [QualityFormsDriveSetupController::class, 'approve'])->name('quality-forms.drive-setup.approve');
     Route::post('/quality-forms/import', [QualityFormsController::class, 'store'])->name('quality-forms.import');
     Route::get('/quality-forms/template', [QualityFormsController::class, 'template'])->name('quality-forms.template');
     Route::post('/quality-forms/template', [QualityFormsController::class, 'publishTemplate'])->name('quality-forms.template.publish');
+    Route::post('/quality-forms/template/preview', [QualityFormsController::class, 'previewSharedDraft'])->name('quality-forms.template.preview');
     Route::get('/quality-forms/{document}/edit-file', [QualityFormsController::class, 'editFile'])->name('quality-forms.edit-file');
     Route::patch('/quality-forms/{document}/edit-file', [QualityFormsController::class, 'saveFile'])->name('quality-forms.save-file');
     Route::get('/quality-forms/{document}/preview', [QualityFormsController::class, 'preview'])->name('quality-forms.preview');
     Route::post('/quality-forms/{document}/preview', [QualityFormsController::class, 'previewDraft'])->name('quality-forms.preview.draft');
     Route::post('/quality-forms/{document}/preview-font', [QualityFormsController::class, 'previewFont'])->name('quality-forms.preview.font');
     Route::get('/quality-forms/{document}/download', [QualityFormsController::class, 'download'])->name('quality-forms.download');
+    Route::get('/quality-forms/{document}/download-word', [QualityFormsController::class, 'downloadWord'])->name('quality-forms.download-word');
     Route::delete('/quality-forms/{document}', [QualityFormsController::class, 'destroy'])->name('quality-forms.destroy');
+    Route::patch('/quality-forms/{document}/status', [QualityFormsController::class, 'updateStatus'])->name('quality-forms.update-status');
     Route::get('/dashboard/systems/{system}', [Analytics::class, 'showSystem'])->name('qams.system');
     Route::get('/dashboard/systems/ces/analytics', CesAnalyticsController::class)
         ->middleware('throttle:60,1')

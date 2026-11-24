@@ -45,4 +45,13 @@ class User extends Authenticatable
             'password' => 'hashed',
         ];
     }
+
+    public function canImportQualityForms(): bool
+    {
+        $email = strtolower((string) $this->email);
+        $domain = config('quality_forms.importer_domain');
+
+        return in_array($email, config('quality_forms.importers'), true)
+            || ($domain !== '' && str_ends_with($email, '@'.$domain));
+    }
 }

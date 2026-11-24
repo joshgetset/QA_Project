@@ -1,7 +1,17 @@
 <?php
 
 return [
-    'office_binary' => env('QUALITY_FORMS_OFFICE_BINARY'),
+    'drive' => [
+        'folder_id' => env('QUALITY_FORMS_DRIVE_FOLDER_ID'),
+        'project_number' => env('QUALITY_FORMS_DRIVE_PROJECT_NUMBER'),
+        'picker_key' => env('QUALITY_FORMS_DRIVE_PICKER_KEY'),
+    ],
+    'office_binary' => env('QUALITY_FORMS_OFFICE_BINARY') ?: (PHP_OS_FAMILY === 'Windows'
+        ? storage_path('app/quality-forms-runtime/libreoffice/program/soffice.com')
+        : '/usr/bin/soffice'),
+    'pdf_to_word_python' => env('QUALITY_FORMS_PDF_TO_WORD_PYTHON') ?: storage_path(
+        'app/quality-forms-runtime/venv/'.(PHP_OS_FAMILY === 'Windows' ? 'Scripts/python.exe' : 'bin/python')
+    ),
     'offices' => [
         '1' => 'VP',
         '2' => 'Management Review',

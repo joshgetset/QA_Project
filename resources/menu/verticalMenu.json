@@ -121,12 +121,6 @@
       ]
     },
     {
-      "url": "quality-forms",
-      "name": "Quality Forms",
-      "icon": "menu-icon icon-base ri ri-file-list-3-line",
-      "slug": "quality-forms"
-    },
-    {
       "name": "Layouts",
       "icon": "menu-icon icon-base ri ri-layout-2-line",
       "slug": "layouts",
@@ -160,7 +154,13 @@
       ]
     },
     {
-      "menuHeader": "Apps & Pages"
+      "menuHeader": "Quality Management"
+    },
+    {
+      "url": "quality-forms",
+      "name": "Quality Forms",
+      "icon": "menu-icon icon-base ri ri-file-list-3-line",
+      "slug": "quality-forms"
     },
     {
       "name": "Account Settings",

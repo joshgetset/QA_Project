@@ -286,7 +286,7 @@
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body p-0">
-                        <iframe class="qams-gad-pdf-preview w-100 border-0" title="PDF Preview" referrerpolicy="no-referrer" hidden></iframe>
+                        <iframe class="qams-pdf-preview w-100 border-0" title="PDF Preview" referrerpolicy="no-referrer" hidden></iframe>
                         <div class="p-4" data-gad-drive-panel hidden>
                             <p aria-live="polite" data-gad-drive-status></p>
                             <button type="button" class="btn btn-primary d-none" data-gad-drive-authorize>Authorize Google Drive</button>

@@ -6,7 +6,6 @@ use App\Models\QualityFormDocument;
 use DOMDocument;
 use DOMElement;
 use DOMXPath;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use ZipArchive;
 
@@ -18,7 +17,7 @@ class QualityFormWordEditor
 
     public function copyDocument(QualityFormDocument $document, ?array $changes = null): string
     {
-        return $this->copy(Storage::disk('local')->path($document->currentStoragePath()), $changes);
+        return $this->copy($document->localPath(), $changes);
     }
 
     public function copy(string $source, ?array $changes = null): string

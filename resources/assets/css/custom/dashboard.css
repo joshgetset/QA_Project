@@ -665,7 +665,8 @@
   gap: 1.5rem;
 }
 
-.qams-system-detail .table {
+.qams-system-detail .table,
+#quality-forms-results .table {
   font-size: 0.8rem;
 }
 
@@ -673,9 +674,34 @@
   font-size: 0.72rem;
 }
 
-.qams-system-detail .table thead {
+:is(.qams-system-detail, #quality-forms-results) .table thead {
   --bs-table-header-bg-color: var(--bs-primary);
   --bs-heading-color: var(--bs-white);
+}
+
+.qams-quality-forms-search .form-control {
+  padding-inline-start: 2.75rem;
+  border-radius: var(--bs-border-radius-lg);
+  background-color: var(--bs-paper-bg, var(--bs-body-bg));
+}
+
+.qams-quality-forms-search .icon-base {
+  position: absolute;
+  inset-inline-start: 0.625rem;
+  inset-block-start: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: 1.625rem;
+  block-size: 1.625rem;
+  transform: translateY(-50%);
+  border-radius: var(--bs-border-radius);
+  background-color: rgba(var(--bs-primary-rgb), 0.1);
+  color: var(--bs-primary);
+  pointer-events: none;
+}
+
+.qams-quality-forms-search .form-control:focus {
+  box-shadow: 0 0 0 0.2rem rgba(var(--bs-primary-rgb), 0.13);
 }
 
 .qams-system-detail .qams-campus-comparison-table {
@@ -705,12 +731,12 @@
   -webkit-line-clamp: 3;
 }
 
-:is(#gad-proposals, #gad-accomplishments) .table :is(th, td) {
+:is(#gad-proposals, #gad-accomplishments, #quality-forms-results) .table :is(th, td) {
   font-size: inherit;
   padding-inline: 0.875rem;
 }
 
-:is(#gad-proposals, #gad-accomplishments) .table thead th {
+:is(#gad-proposals, #gad-accomplishments, #quality-forms-results) .table thead th {
   vertical-align: middle;
   white-space: normal;
   line-height: 1.25;
@@ -785,44 +811,44 @@
   to { opacity: 1; }
 }
 
-:is(tr[data-gad-pdf], tr[data-gad-documents]) {
+:is(tr[data-gad-pdf], tr[data-gad-documents], tr[data-form-preview-row]) {
   cursor: pointer;
 }
 
-:is(tr[data-gad-pdf], tr[data-gad-documents]):is(:hover, :focus-visible) > * {
+:is(tr[data-gad-pdf], tr[data-gad-documents], tr[data-form-preview-row]):is(:hover, :focus-visible) > * {
   --bs-table-bg-state: rgba(var(--bs-primary-rgb), 0.17);
 }
 
-:is(tr[data-gad-pdf], tr[data-gad-documents]):is(:hover, :focus-visible) > :first-child {
+:is(tr[data-gad-pdf], tr[data-gad-documents], tr[data-form-preview-row]):is(:hover, :focus-visible) > :first-child {
   background-image: linear-gradient(var(--bs-primary), var(--bs-primary));
   background-position: left center;
   background-repeat: no-repeat;
   background-size: 0.25rem 100%;
 }
 
-:is(tr[data-gad-pdf], tr[data-gad-documents]):focus-visible {
+:is(tr[data-gad-pdf], tr[data-gad-documents], tr[data-form-preview-row]):focus-visible {
   outline: 2px solid var(--bs-primary);
   outline-offset: -2px;
 }
 
-#gad-pdf-preview .modal-content {
+:is(#gad-pdf-preview, #quality-form-list-preview) .modal-content {
   block-size: min(85dvh, 56rem);
 }
 
-#gad-pdf-preview .modal-body {
+:is(#gad-pdf-preview, #quality-form-list-preview) .modal-body {
   min-block-size: 0;
 }
 
-.qams-gad-pdf-preview {
+.qams-pdf-preview {
   block-size: 100%;
 }
 
-.qams-gad-pdf-preview:not([hidden]) {
+.qams-pdf-preview:not([hidden]) {
   display: block;
 }
 
 @media (max-width: 575.98px) {
-  #gad-pdf-preview .modal-content {
+  :is(#gad-pdf-preview, #quality-form-list-preview) .modal-content {
     block-size: 100%;
   }
 }

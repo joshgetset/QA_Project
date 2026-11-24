@@ -285,7 +285,10 @@ if (modal) {
     }
   }
 
-  document.querySelectorAll('[data-word-edit-url]').forEach(button => button.addEventListener('click', () => open(button)));
+  document.addEventListener('click', event => {
+    const button = event.target.closest('[data-word-edit-url]');
+    if (button) open(button);
+  });
   modal.addEventListener('hide.bs.modal', event => {
     if (session?.saving || (changes().length && !window.confirm('Discard unsaved changes?'))) event.preventDefault();
   });
