@@ -63,5 +63,5 @@
     <div id="quality-form-settings-slot" @if ($mode === 'file' && ! $selected) inert @endif>
         @include('personal.partials.quality-form-settings-editor', ['mode' => $selected ? 'file' : 'all'])
     </div>
-    @include('personal.partials.quality-form-preview-modal', ['previewTitle' => 'Preview Changes', 'showLayoutOption' => true])
+    @include('personal.partials.quality-form-preview-modal', ['previewTitle' => 'Preview', 'showLayoutOption' => true])
 @endsection

@@ -10,16 +10,27 @@ return new class extends Migration
 
     public function up(): void
     {
-        Schema::connection($this->connection)->table('quality_form_documents', function (Blueprint $table) {
-            $table->string('preview_drive_file_id')->nullable();
-            $table->char('preview_source_key', 64)->nullable();
-        });
+        $schema = Schema::connection($this->connection);
+        if (! $schema->hasColumn('quality_form_document_catalog', 'preview_drive_file_id')) {
+            $schema->table('quality_form_document_catalog', function (Blueprint $table) {
+                $table->string('preview_drive_file_id')->nullable();
+            });
+        }
+        if (! $schema->hasColumn('quality_form_document_catalog', 'preview_source_key')) {
+            $schema->table('quality_form_document_catalog', function (Blueprint $table) {
+                $table->char('preview_source_key', 64)->nullable();
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::connection($this->connection)->table('quality_form_documents', function (Blueprint $table) {
-            $table->dropColumn(['preview_drive_file_id', 'preview_source_key']);
-        });
+        $schema = Schema::connection($this->connection);
+        $columns = array_filter(['preview_drive_file_id', 'preview_source_key'], fn ($column) => $schema->hasColumn('quality_form_document_catalog', $column));
+        if ($columns) {
+            $schema->table('quality_form_document_catalog', function (Blueprint $table) use ($columns) {
+                $table->dropColumn($columns);
+            });
+        }
     }
 };

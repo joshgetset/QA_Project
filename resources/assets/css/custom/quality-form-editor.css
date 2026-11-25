@@ -29,7 +29,9 @@
 }
 
 .quality-form-image-placeholder {
-  visibility: hidden;
+  visibility: hidden !important;
+  pointer-events: none;
+  outline: 0 !important;
 }
 
 .quality-form-design-content {
@@ -100,7 +102,7 @@
   user-select: none;
 }
 
-.quality-form-embedded-image:is(:hover, :focus-visible, .is-selected) {
+.quality-form-embedded-image:is(:focus-visible, .is-selected) {
   outline: 2px dashed var(--bs-primary);
   outline-offset: 2px;
 }

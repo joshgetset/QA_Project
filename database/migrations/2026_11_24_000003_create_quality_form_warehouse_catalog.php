@@ -10,7 +10,11 @@ return new class extends Migration
 
     public function up(): void
     {
-        Schema::connection($this->connection)->create('quality_form_documents', function (Blueprint $table) {
+        if (Schema::connection($this->connection)->hasTable('quality_form_document_catalog')) {
+            return;
+        }
+
+        Schema::connection($this->connection)->create('quality_form_document_catalog', function (Blueprint $table) {
             $table->unsignedBigInteger('document_id')->primary();
             $table->string('drive_file_id')->unique();
             $table->string('drive_url');
@@ -29,6 +33,9 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::connection($this->connection)->dropIfExists('quality_form_documents');
+        $schema = Schema::connection($this->connection);
+        if (! $schema->hasTable('quality_form_documents')) {
+            $schema->dropIfExists('quality_form_document_catalog');
+        }
     }
 };

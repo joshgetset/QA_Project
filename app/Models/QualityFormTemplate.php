@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class QualityFormTemplate extends Model
 {
-    protected $fillable = ['settings', 'created_by', 'document_id', 'applies_to_files'];
+    protected $fillable = ['settings', 'created_by', 'document_id', 'applies_to_files', 'preview_document'];
 
     protected $casts = ['settings' => 'array', 'disabled_at' => 'datetime', 'applies_to_files' => 'boolean'];
 

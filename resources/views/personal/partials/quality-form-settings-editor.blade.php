@@ -135,7 +135,7 @@
             <button type="button" class="btn btn-outline-primary"
                 data-bs-toggle="modal" data-bs-target="#quality-form-preview" data-preview-draft data-preview-layout
                 data-preview-url="{{ route('quality-forms.template.preview') }}"
-                data-preview-name="Blank form">Preview on Blank Form</button>
+                data-preview-name="Blank form">Preview</button>
         @else
             <button type="button" class="btn btn-outline-primary"
                 data-bs-toggle="modal" data-bs-target="#quality-form-preview" data-preview-draft

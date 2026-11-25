@@ -193,6 +193,8 @@ const wordPreview = async (blob, { fitWidth = false, branding = false, honorTypo
   await renderAsync(data, rendered.body, rendered.head, {
     className: 'qams-docx',
     useBase64URL: true,
+    renderHeaders: true,
+    renderFooters: true,
     renderAltChunks: false,
     ignoreLastRenderedPageBreak: false
   });
@@ -349,11 +351,20 @@ const initializeImageEditor = editor => {
   if (imageEditorHandlers.has(editor)) return;
   const stage = editor.querySelector('[data-image-stage]');
   const customize = editor.querySelector('[data-customize-part]');
+  const preserveTypography = editor.querySelector('input[type="checkbox"][name$="[preserve_typography]"]');
   const markCustomized = () => {
     if (customize) customize.checked = true;
   };
   editor.addEventListener('input', event => {
     if (event.target !== customize) markCustomized();
+    if (/\[(font|size|style|color)\]$/.test(event.target.name ?? '') && preserveTypography) {
+      preserveTypography.checked = false;
+    }
+  });
+  editor.addEventListener('change', event => {
+    if (/\[(font|size|style|color)\]$/.test(event.target.name ?? '') && preserveTypography) {
+      preserveTypography.checked = false;
+    }
   });
   if (editor.dataset.qualityImageEditor === 'footer') alignFooter(stage);
   const footerFields = new Set();
@@ -670,19 +681,20 @@ if (listPreview) {
   const previewModal = Modal.getOrCreateInstance(listPreview);
   const content = listPreview.querySelector('[data-preview-content]');
   const filename = listPreview.querySelector('[data-preview-name]');
+  const googleLink = listPreview.querySelector('[data-preview-google-link]');
+  const metadata = Object.fromEntries([...listPreview.querySelectorAll('[data-preview-meta]')]
+    .map(element => [element.dataset.previewMeta, element]));
   let active;
   let previewRequest;
-  let previewObjectUrl;
 
   const releasePreview = () => {
     previewRequest?.abort();
-    if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
-    previewObjectUrl = null;
+    previewRequest = null;
   };
 
   listPreview.addEventListener('hide.bs.modal', () => {
-    content.replaceChildren();
     releasePreview();
+    content.replaceChildren();
   });
   listPreview.addEventListener('hidden.bs.modal', () => {
     const focusTarget = active?.closest('.dropdown')?.querySelector('[data-bs-toggle="dropdown"]') ?? active;
@@ -703,46 +715,58 @@ if (listPreview) {
     if (!button) return;
     if (button.matches('[data-form-preview-row]') && target.closest('button, a, input, select, textarea, label, .dropdown')) return;
 
-    const drivePreview = button.dataset.drivePdfPreview === '1';
     releasePreview();
+    const googlePreviewUrl = button.dataset.googlePreviewUrl;
+    const statusUrl = button.dataset.brandedGoogleStatusUrl;
     active = button;
     filename.textContent = button.dataset.previewName;
+    if (googleLink) {
+      const originalGoogleUrl = button.dataset.originalGoogleUrl;
+      googleLink.hidden = !originalGoogleUrl;
+      if (originalGoogleUrl) googleLink.href = originalGoogleUrl;
+    }
+    for (const [key, element] of Object.entries(metadata)) {
+      element.textContent = key === 'name' ? button.dataset.previewName
+        : key === 'size' ? formatBytes(Number(button.dataset.previewSize))
+          : button.dataset[`preview${key.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')}`] || '—';
+    }
     const status = document.createElement('p');
     status.className = 'p-4 mb-0';
-    status.textContent = 'Loading PDF preview…';
+    status.textContent = googlePreviewUrl ? 'Loading Google Drive preview…' : 'Loading PDF preview…';
     const frame = document.createElement('iframe');
     frame.className = 'qams-pdf-preview w-100 border-0';
     frame.title = button.dataset.previewName;
-    if (drivePreview) {
+    if (statusUrl && !googlePreviewUrl) {
       const request = new AbortController();
       previewRequest = request;
+      status.textContent = 'Applying saved header and footer changes to the Google Drive file…';
       content.replaceChildren(status);
       previewModal.show(button);
       try {
-        for (let attempt = 0; attempt < 24 && !request.signal.aborted; attempt++) {
-          const response = await fetch(button.dataset.previewUrl, { signal: request.signal });
-          if (response.status === 503 && response.headers.has('Retry-After')) {
-            status.textContent = 'Preparing PDF preview…';
-            await response.body?.cancel();
-            await new Promise(resolve => setTimeout(resolve, 5000));
-            continue;
-          }
-          if (!response.ok || !response.headers.get('Content-Type')?.startsWith('application/pdf')) {
-            throw new Error('PDF preview unavailable');
-          }
-          const file = await response.blob();
+        for (let attempt = 0; attempt < 40; attempt++) {
+          if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 1500));
           if (request.signal.aborted) return;
-          previewObjectUrl = URL.createObjectURL(file);
-          frame.src = previewObjectUrl;
-          status.replaceWith(frame);
-          return;
+          const statusResponse = await fetch(statusUrl, { signal: request.signal, headers: { Accept: 'application/json' } });
+          if (statusResponse.status !== 202 && !statusResponse.ok) continue;
+          const drivePreview = await statusResponse.json();
+          if (drivePreview.ready && drivePreview.url) {
+            frame.src = drivePreview.url;
+            frame.title = `${button.dataset.previewName} Google Drive preview`;
+            content.replaceChildren(frame);
+            return;
+          }
         }
-        if (!request.signal.aborted) {
-          status.textContent = 'The PDF preview is still queued. Reopen the form later to check again.';
-        }
-      } catch {
-        if (!request.signal.aborted) status.textContent = 'The PDF preview could not be loaded.';
+      } catch (failure) {
+        if (!request.signal.aborted) status.textContent = failure.message || 'The Google Drive file is still being updated. Reopen the preview shortly.';
       }
+      if (!request.signal.aborted) status.textContent = 'The Google Drive file is still being updated. Reopen the preview shortly.';
+      return;
+    }
+    if (googlePreviewUrl) {
+      frame.src = googlePreviewUrl;
+      frame.title = `${button.dataset.previewName} Google Drive preview`;
+      content.replaceChildren(frame);
+      previewModal.show(button);
       return;
     }
     frame.addEventListener('load', () => {
@@ -755,6 +779,19 @@ if (listPreview) {
     content.replaceChildren(status, frame);
     previewModal.show(button);
   });
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ['KB', 'MB', 'GB'];
+  let value = bytes / 1024;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[unit]}`;
 }
 
 const preview = document.querySelector('#quality-form-preview');
@@ -1005,15 +1042,12 @@ if (importer && preview) {
         progress.addEventListener('hidden.bs.modal', resolve, { once: true });
         progressModal.hide();
       });
-      const { imported, duplicates, skipped, failed, previews_ready, previews_queued, previews_failed } = result;
-      const hasIssues = Boolean(skipped || failed || previews_failed);
+      const { imported, duplicates, skipped, failed } = result;
+      const hasIssues = Boolean(skipped || failed);
       const details = [`${imported} imported`];
-      if (previews_ready) details.push(`${previews_ready} PDF previews ready`);
-      if (previews_queued) details.push(`${previews_queued} PDF previews queued`);
       if (duplicates) details.push(`${duplicates} duplicates`);
       if (skipped) details.push(`${skipped} skipped`);
       if (failed) details.push(`${failed} failed`);
-      if (previews_failed) details.push(`${previews_failed} previews unavailable`);
       await Swal.fire({
         icon: hasIssues ? 'warning' : imported ? 'success' : 'info',
         title: hasIssues ? 'Import complete with issues' : imported ? 'Import complete' : 'No new forms imported',

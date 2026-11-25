@@ -75,6 +75,7 @@ Route::middleware('auth')->group(function () {
     Route::post('/quality-forms/{document}/preview-font', [QualityFormsController::class, 'previewFont'])->name('quality-forms.preview.font');
     Route::get('/quality-forms/{document}/download', [QualityFormsController::class, 'download'])->name('quality-forms.download');
     Route::get('/quality-forms/{document}/download-word', [QualityFormsController::class, 'downloadWord'])->name('quality-forms.download-word');
+    Route::get('/quality-forms/{document}/branded-drive-preview', [QualityFormsController::class, 'brandedDrivePreview'])->name('quality-forms.branded-drive-preview');
     Route::delete('/quality-forms/{document}', [QualityFormsController::class, 'destroy'])->name('quality-forms.destroy');
     Route::patch('/quality-forms/{document}/status', [QualityFormsController::class, 'updateStatus'])->name('quality-forms.update-status');
     Route::get('/dashboard/systems/{system}', [Analytics::class, 'showSystem'])->name('qams.system');

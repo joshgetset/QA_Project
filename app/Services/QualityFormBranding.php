@@ -16,7 +16,10 @@ use ZipArchive;
 
 class QualityFormBranding
 {
-    public function __construct(private QualityFormFooterFields $footerFields) {}
+    public function __construct(
+        private QualityFormFooterFields $footerFields,
+        private QualityFormBrandedDrivePreview $drivePreviews,
+    ) {}
 
     private const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
     private const PACKAGE_REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -35,6 +38,10 @@ class QualityFormBranding
         $disk = Storage::disk('local');
         $source = $document->localPath();
         if (strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) !== 'docx') {
+            return $source;
+        }
+        if (app(QualityFormStorage::class)->driveId($document->currentStoragePath()) !== null
+            && $this->drivePreviews->driveId($document) !== null) {
             return $source;
         }
 
@@ -84,6 +91,7 @@ class QualityFormBranding
         array $uploadedImages = [],
         bool $uniformTypography = false,
         bool $blankBody = false,
+        ?string $sourcePath = null,
     ): string
     {
         $copy = tempnam(sys_get_temp_dir(), 'qf-');
@@ -96,7 +104,13 @@ class QualityFormBranding
                 throw new RuntimeException('Could not read the original Word file.');
             }
             if ($document === null) {
-                $this->createBlankPackage($copy);
+                if ($sourcePath !== null) {
+                    if (! is_file($sourcePath) || ! copy($sourcePath, $copy)) {
+                        throw new RuntimeException('Could not read the shared preview Word file.');
+                    }
+                } else {
+                    $this->createBlankPackage($copy);
+                }
             }
             $package = new ZipArchive();
             if ($package->open($copy) !== true) {
@@ -256,11 +270,19 @@ class QualityFormBranding
             $package->addFromString('[Content_Types].xml', '<Types xmlns="'.self::TYPES.'">'
                 .'<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
                 .'<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+                .'<Override PartName="/word/headerQams.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>'
+                .'<Override PartName="/word/footerQams.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>'
                 .'</Types>');
             $package->addFromString('_rels/.rels', '<Relationships xmlns="'.self::PACKAGE_REL.'">'
                 .'<Relationship Id="rId1" Type="'.self::OFFICE_REL.'/officeDocument" Target="word/document.xml"/></Relationships>');
-            $package->addFromString('word/document.xml', '<w:document xmlns:w="'.self::WORD.'"><w:body><w:p/>'
-                .'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+            $package->addFromString('word/_rels/document.xml.rels', '<Relationships xmlns="'.self::PACKAGE_REL.'">'
+                .'<Relationship Id="rIdHeader" Type="'.self::OFFICE_REL.'/header" Target="headerQams.xml"/>'
+                .'<Relationship Id="rIdFooter" Type="'.self::OFFICE_REL.'/footer" Target="footerQams.xml"/>'
+                .'</Relationships>');
+            $package->addFromString('word/headerQams.xml', '<w:hdr xmlns:w="'.self::WORD.'"><w:p><w:r><w:t>Header preview</w:t></w:r></w:p></w:hdr>');
+            $package->addFromString('word/footerQams.xml', '<w:ftr xmlns:w="'.self::WORD.'"><w:p><w:r><w:t>Footer preview</w:t></w:r></w:p></w:ftr>');
+            $package->addFromString('word/document.xml', '<w:document xmlns:w="'.self::WORD.'" xmlns:r="'.self::OFFICE_REL.'"><w:body><w:p/>'
+                .'<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/>'
                 .'<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>'
                 .'</w:sectPr></w:body></w:document>');
         } finally {

@@ -71,7 +71,7 @@ class QualityFormPdfPreview
     private function catalogPreview(QualityFormDocument $document)
     {
         return \Illuminate\Support\Facades\DB::connection('qams_warehouse')
-            ->table('quality_form_documents')->where('document_id', $document->id)->whereNull('deleted_at');
+            ->table('quality_form_document_catalog')->where('document_id', $document->id)->whereNull('deleted_at');
     }
 
     public function drivePreviewId(QualityFormDocument $document): ?string

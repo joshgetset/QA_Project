@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Jobs\PrepareQualityFormPreview;
 use App\Models\QualityFormDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -28,19 +27,6 @@ class QualityFormImport
     private const MAX_BATCH_BYTES = 256 * 1024 * 1024;
 
     private const DRIVE_FILE_TIMEOUT_SECONDS = 480;
-
-    private int $previewsReady = 0;
-    private int $previewsQueued = 0;
-    private int $previewsFailed = 0;
-
-    public function previewSummary(): array
-    {
-        return [
-            'previews_ready' => $this->previewsReady,
-            'previews_queued' => $this->previewsQueued,
-            'previews_failed' => $this->previewsFailed,
-        ];
-    }
 
     public function importFile(UploadedFile $file, int $userId, string $officeCode): string
     {
@@ -193,32 +179,11 @@ class QualityFormImport
                 'imported_by' => $userId,
                 'office_code' => $officeCode,
             ]);
-            if ($result === 'imported') {
-                $this->queuePreview($hash, $extension);
-            }
-
             return $result;
         } finally {
             if (is_resource($stream)) {
                 fclose($stream);
             }
-        }
-    }
-
-    private function queuePreview(string $hash, string $extension): void
-    {
-        if ($extension === 'pdf') {
-            $this->previewsReady++;
-            return;
-        }
-
-        try {
-            $document = QualityFormDocument::where('sha256', $hash)->firstOrFail();
-            PrepareQualityFormPreview::dispatch($document->id);
-            $this->previewsQueued++;
-        } catch (Throwable $exception) {
-            report($exception);
-            $this->previewsFailed++;
         }
     }
 

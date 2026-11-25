@@ -193,10 +193,19 @@
                         <tbody>
                             @forelse ($documents as $document)
                                 @php($extension = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)))
-                                @php($drivePdfPreview = $document->usesDrivePdfPreview())
+                                @php($storage = app(\App\Services\QualityFormStorage::class))
+                                @php($driveFileId = $storage->driveId($document->currentStoragePath()))
+                                @php($brandedDriveFileId = $extension === 'docx' ? app(\App\Services\QualityFormBrandedDrivePreview::class)->driveId($document) : null)
+                                @php($googlePreviewFileId = $extension === 'docx' ? $brandedDriveFileId : $driveFileId)
                                 <tr tabindex="0" aria-controls="quality-form-list-preview" aria-haspopup="dialog"
                                     aria-describedby="quality-forms-preview-instructions" data-form-preview data-form-preview-row
-                                    data-preview-url="{{ route('quality-forms.preview', $document) }}" data-drive-pdf-preview="{{ $drivePdfPreview ? '1' : '' }}" data-preview-name="{{ $document->filename }}">
+                                    data-preview-url="{{ route('quality-forms.preview', $document) }}" @if ($googlePreviewFileId) data-google-preview-url="https://drive.google.com/file/d/{{ $googlePreviewFileId }}/preview" @endif @if ($driveFileId) data-original-google-url="https://drive.google.com/file/d/{{ $driveFileId }}/preview" @endif
+                                    @if ($extension === 'docx') data-branded-google-status-url="{{ route('quality-forms.branded-drive-preview', $document) }}" @endif
+                                    data-preview-name="{{ $document->filename }}" data-preview-office="{{ $offices[$document->office_code] ?? 'Unassigned' }}"
+                                    data-preview-type="{{ strtoupper($extension) }}" data-preview-size="{{ $document->size }}"
+                                    data-preview-imported="{{ $document->created_at?->format('M j, Y') ?? 'Unknown' }}"
+                                    data-preview-status="{{ $document->status ? ($statuses[$document->status] ?? $document->status) : 'Active' }}"
+                                    data-preview-source-folder="{{ $document->source_folder ?: 'Root import' }}">
                                     <th scope="row" class="text-break">
                                         {{ $document->filename }}
                                     </th>
@@ -211,8 +220,14 @@
                                             @if ($extension === 'docx')
                                                 <button type="button" class="dropdown-item"
                                                     aria-controls="quality-form-list-preview" aria-haspopup="dialog" data-form-preview
-                                                    data-preview-url="{{ route('quality-forms.preview', $document) }}" data-drive-pdf-preview="{{ $drivePdfPreview ? '1' : '' }}" data-preview-name="{{ $document->filename }}">
-                                                    <i class="icon-base ri ri-eye-line me-1" aria-hidden="true"></i>{{ $drivePdfPreview ? 'Preview' : 'Preview Edit' }}
+                                                    data-preview-url="{{ route('quality-forms.preview', $document) }}" @if ($googlePreviewFileId) data-google-preview-url="https://drive.google.com/file/d/{{ $googlePreviewFileId }}/preview" @endif @if ($driveFileId) data-original-google-url="https://drive.google.com/file/d/{{ $driveFileId }}/preview" @endif
+                                                    @if ($extension === 'docx') data-branded-google-status-url="{{ route('quality-forms.branded-drive-preview', $document) }}" @endif
+                                                    data-preview-name="{{ $document->filename }}" data-preview-office="{{ $offices[$document->office_code] ?? 'Unassigned' }}"
+                                                    data-preview-type="{{ strtoupper($extension) }}" data-preview-size="{{ $document->size }}"
+                                                    data-preview-imported="{{ $document->created_at?->format('M j, Y') ?? 'Unknown' }}"
+                                                    data-preview-status="{{ $document->status ? ($statuses[$document->status] ?? $document->status) : 'Active' }}"
+                                                    data-preview-source-folder="{{ $document->source_folder ?: 'Root import' }}">
+                                                    <i class="icon-base ri ri-eye-line me-1" aria-hidden="true"></i>File Preview
                                                 </button>
                                                 <button type="button" class="dropdown-item"
                                                     data-word-edit-url="{{ route('quality-forms.edit-file', $document) }}"
@@ -265,10 +280,44 @@
             <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title text-break" id="quality-form-list-preview-title" data-preview-name>PDF Preview</h5>
+                        <h5 class="modal-title text-break" id="quality-form-list-preview-title" data-preview-name>File Preview</h5>
                         <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class="modal-body p-0" data-preview-content aria-live="polite"></div>
+                    <div class="modal-body p-0 overflow-hidden">
+                        <div class="row g-0 h-100">
+                            <div class="col-12 col-lg-8 qams-quality-file-preview" data-preview-content aria-live="polite">
+                                <p class="p-4 mb-0 text-body-secondary">Choose a file to preview.</p>
+                            </div>
+                            <aside class="col-12 col-lg-4 border-start bg-body-tertiary qams-quality-file-metadata" aria-label="File metadata">
+                                <div class="card border-0 shadow-none h-100 bg-transparent">
+                                    <div class="card-header bg-transparent">
+                                        <h6 class="mb-0">File details</h6>
+                                    </div>
+                                    <div class="card-body">
+                                        <dl class="mb-0">
+                                            <dt class="small text-body-secondary">File name</dt>
+                                            <dd class="text-break mb-3" data-preview-meta="name">—</dd>
+                                            <dt class="small text-body-secondary">Owning office</dt>
+                                            <dd class="mb-3" data-preview-meta="office">—</dd>
+                                            <dt class="small text-body-secondary">File type</dt>
+                                            <dd class="mb-3" data-preview-meta="type">—</dd>
+                                            <dt class="small text-body-secondary">File size</dt>
+                                            <dd class="mb-3" data-preview-meta="size">—</dd>
+                                            <dt class="small text-body-secondary">Imported</dt>
+                                            <dd class="mb-3" data-preview-meta="imported">—</dd>
+                                            <dt class="small text-body-secondary">Status</dt>
+                                            <dd class="mb-3" data-preview-meta="status">—</dd>
+                                            <dt class="small text-body-secondary">Source folder</dt>
+                                            <dd class="text-break mb-0" data-preview-meta="source-folder">—</dd>
+                                        </dl>
+                                        <a class="btn btn-sm btn-outline-primary mt-3" data-preview-google-link target="_blank" rel="noopener" hidden>
+                                            <i class="icon-base ri ri-external-link-line me-1" aria-hidden="true"></i>Open original in Google Drive
+                                        </a>
+                                    </div>
+                                </div>
+                            </aside>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>

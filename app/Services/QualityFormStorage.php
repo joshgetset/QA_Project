@@ -126,6 +126,39 @@ class QualityFormStorage
         return $location;
     }
 
+    public function update(string $location, $stream): void
+    {
+        $id = $this->driveId($location);
+        if ($id === null) {
+            throw new RuntimeException('The Quality Form is not stored in Google Drive.');
+        }
+        $size = fstat($stream)['size'] ?? null;
+        if (! is_int($size) || $size < 1) {
+            throw new RuntimeException('The branded Word file is empty or unreadable.');
+        }
+        $hash = hash_init('md5');
+        rewind($stream);
+        hash_update_stream($hash, $stream);
+        $checksum = hash_final($hash);
+        rewind($stream);
+        $mime = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+        $url = 'https://www.googleapis.com/upload/drive/v3/files/'.$id
+            .'?uploadType=resumable&supportsAllDrives=true&fields=id,size,md5Checksum';
+        $uploadUrl = $this->client()->withHeaders([
+            'X-Upload-Content-Type' => $mime,
+            'X-Upload-Content-Length' => (string) $size,
+        ])->patch($url, [])->throw()->header('Location');
+        if (parse_url($uploadUrl, PHP_URL_SCHEME) !== 'https' || parse_url($uploadUrl, PHP_URL_HOST) !== 'www.googleapis.com') {
+            throw new RuntimeException('Google Drive returned an invalid update URL.');
+        }
+
+        $updated = $this->transfer($uploadUrl, $stream, $size, $mime);
+        if ($updated->json('id') !== $id || (int) $updated->json('size') !== $size
+            || ! hash_equals($checksum, (string) $updated->json('md5Checksum'))) {
+            throw new RuntimeException('The updated Drive file did not match the branded Word document.');
+        }
+    }
+
     private function transfer(string $url, $stream, int $size, string $mime): Response
     {
         $body = Utils::streamFor($stream);
@@ -256,7 +289,7 @@ class QualityFormStorage
         if ($id === null) {
             return;
         }
-        DB::connection('qams_warehouse')->table('quality_form_documents')->updateOrInsert(
+        DB::connection('qams_warehouse')->table('quality_form_document_catalog')->updateOrInsert(
             ['document_id' => $document->id],
             [
                 'drive_file_id' => $id,

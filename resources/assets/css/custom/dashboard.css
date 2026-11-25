@@ -847,6 +847,38 @@
   display: block;
 }
 
+#quality-form-list-preview .qams-quality-file-preview,
+#quality-form-list-preview .qams-quality-file-metadata {
+  min-block-size: 0;
+  block-size: 100%;
+}
+
+#quality-form-list-preview .qams-quality-file-preview iframe {
+  min-block-size: 32rem;
+}
+
+#quality-form-list-preview .qams-quality-file-metadata {
+  overflow-y: auto;
+}
+
+@media (max-width: 991.98px) {
+  #quality-form-list-preview .modal-body > .row {
+    block-size: auto !important;
+  }
+
+  #quality-form-list-preview .qams-quality-file-preview {
+    block-size: 58dvh;
+  }
+
+  #quality-form-list-preview .qams-quality-file-preview iframe {
+    min-block-size: 0;
+  }
+
+  #quality-form-list-preview .qams-quality-file-metadata {
+    block-size: auto;
+  }
+}
+
 @media (max-width: 575.98px) {
   :is(#gad-pdf-preview, #quality-form-list-preview) .modal-content {
     block-size: 100%;
