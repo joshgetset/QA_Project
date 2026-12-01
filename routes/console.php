@@ -1,18 +1,13 @@
 <?php
 
-use App\Models\QualityFormDocument;
-use App\Jobs\PrepareQualityFormPreview;
 use App\Services\CesWarehouseSynchronizer;
 use App\Services\GadWarehouseSynchronizer;
 use App\Services\HrmisWarehouseSynchronizer;
-use App\Services\QualityFormBranding;
-use App\Services\QualityFormPdfPreview;
 use App\Services\QualityFormStorage;
 use Illuminate\Foundation\Console\ClosureCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schedule;
 use Illuminate\Support\Facades\URL;
 
 Artisan::command('quality-forms:authorize-drive {--embedded : Use the embedded Google Picker}', function () {
@@ -40,51 +35,6 @@ Artisan::command('quality-forms:authorize-drive {--embedded : Use the embedded G
 
     return 0;
 })->purpose('Create a one-time setup link for Quality Forms Google Drive storage');
-
-Artisan::command('quality-forms:prepare-previews {--drive-only}', function (QualityFormPdfPreview $renderer, QualityFormBranding $branding) {
-    $ready = 0;
-    $failed = 0;
-    $pdfs = 0;
-
-    $driveOnly = $this->option('drive-only');
-    QualityFormDocument::with('latestFileRevision')
-        ->chunkById(12, function ($documents) use ($driveOnly, $renderer, $branding, &$ready, &$failed, &$pdfs) {
-        if ($driveOnly) {
-            $documents = $documents->filter(fn (QualityFormDocument $document) => $document->usesDrivePdfPreview());
-        }
-        $previews = $renderer->prepareDocuments($documents, $branding);
-        foreach ($documents as $document) {
-            $extension = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION));
-            if (isset($previews[$document->id])) {
-                if ($extension === 'pdf') {
-                    $pdfs++;
-                } else {
-                    $ready++;
-                }
-                continue;
-            }
-            $failed++;
-            $this->warn("Preview unavailable for {$document->filename} (ID {$document->id}).");
-        }
-        $this->line("Checked ".($ready + $pdfs + $failed)." forms.");
-    });
-
-    $this->info("{$ready} Word previews ready, {$pdfs} PDFs served directly, {$failed} unavailable.");
-
-    return $failed ? 1 : 0;
-})->purpose('Generate layout previews for all current Quality Forms');
-
-Artisan::command('quality-forms:queue-previews', function (QualityFormPdfPreview $renderer) {
-    QualityFormDocument::with('latestFileRevision')->chunkById(50, function ($documents) use ($renderer) {
-        foreach ($documents as $document) {
-            if ($document->usesDrivePdfPreview() && $renderer->drivePreviewId($document) === null) {
-                PrepareQualityFormPreview::dispatch($document->id);
-            }
-        }
-    });
-})->purpose('Queue missing and outdated Drive previews');
-
-Schedule::command('quality-forms:queue-previews')->everyMinute()->withoutOverlapping(5);
 
 Artisan::command('quality-forms:number-drive-folders', function (QualityFormStorage $storage) {
     $failed = 0;

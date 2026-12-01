@@ -48,7 +48,7 @@ return [
             'connection' => env('DB_QUEUE_CONNECTION'),
             'table' => env('DB_QUEUE_TABLE', 'jobs'),
             'queue' => 'quality-form-previews',
-            'retry_after' => 240,
+            'retry_after' => 660,
             'after_commit' => true,
         ],
 

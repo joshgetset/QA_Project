@@ -1,9 +1,14 @@
 import { Modal } from 'bootstrap';
 import { SystemDashboardChart } from './system-dashboard-chart.js';
 
-const dashboard = document.querySelector('[data-gad-analytics]');
+export const initGadAnalytics = (root = document) => {
+  const dashboard = root.matches?.('[data-gad-analytics]')
+    ? root
+    : root.querySelector('[data-gad-analytics]');
+  if (!dashboard || dashboard.dataset.initialized === 'true') return;
+  dashboard.dataset.initialized = 'true';
+  const updateBrowserHistory = dashboard.dataset.dashboardPanel !== 'true';
 
-if (dashboard) {
   let proposalRequest;
   const loadProposalPage = async (url, { updateHistory = false, focusTable = false } = {}) => {
     proposalRequest?.abort();
@@ -38,11 +43,11 @@ if (dashboard) {
         }
         link.href = href.href;
       }
-      if (updateHistory && url.href !== location.href) history.pushState(null, '', url);
+      if (updateHistory && updateBrowserHistory && url.href !== location.href) history.pushState(null, '', url);
       if (focusTable) scrollRegion.focus({ preventScroll: true });
     } catch {
       if (!request.signal.aborted) {
-        if (updateHistory) location.assign(url);
+        if (updateHistory && updateBrowserHistory) location.assign(url);
         else location.reload();
       }
     } finally {
@@ -56,10 +61,27 @@ if (dashboard) {
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
     event.preventDefault();
-    loadProposalPage(new URL(link.href), { updateHistory: true, focusTable: event.detail === 0 });
+    loadProposalPage(new URL(link.href), { updateHistory: updateBrowserHistory, focusTable: event.detail === 0 });
   });
 
-  window.addEventListener('popstate', () => loadProposalPage(new URL(location.href)));
+  if (updateBrowserHistory) {
+    window.addEventListener('popstate', () => loadProposalPage(new URL(location.href)));
+  }
+
+  dashboard.querySelector('#gad-proposal-status')?.addEventListener('change', event => {
+    if (updateBrowserHistory) {
+      sessionStorage.setItem('gad.proposals.scroll', String(window.scrollY));
+    }
+    event.currentTarget.form?.requestSubmit();
+  });
+
+  if (updateBrowserHistory) {
+    const savedScroll = sessionStorage.getItem('gad.proposals.scroll');
+    if (savedScroll !== null) {
+      sessionStorage.removeItem('gad.proposals.scroll');
+      requestAnimationFrame(() => window.scrollTo({ top: Number(savedScroll) || 0, behavior: 'instant' }));
+    }
+  }
 
   const preview = dashboard.querySelector('#gad-pdf-preview');
   const picker = dashboard.querySelector('#gad-document-picker');
@@ -411,4 +433,6 @@ if (dashboard) {
     renderChart(plot, months, monthCounts, plot.dataset.gadMonthlyChart.split(' '));
   });
   renderChart(dashboard.querySelector('[data-gad-campus-chart]'), campuses, campusCounts, Object.keys(colors), true);
-}
+};
+
+initGadAnalytics();

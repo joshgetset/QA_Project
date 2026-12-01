@@ -364,6 +364,317 @@
   color: #fff;
 }
 
+.qams-summary-greeting .card-body {
+  position: relative;
+  z-index: 3;
+  min-height: 8rem;
+  padding-block: 1.1rem;
+  grid-template-rows: auto 1fr auto;
+  align-content: stretch;
+  row-gap: 0.4rem;
+}
+
+.qams-summary-greeting {
+  position: relative;
+  overflow: visible;
+}
+
+.qams-greeting-overlay {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  opacity: 0.1;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+.qams-greeting-figure {
+  position: absolute;
+  z-index: 2;
+  top: -2rem;
+  right: 3rem;
+  bottom: 0;
+  width: 12rem;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.qams-greeting-person {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: block;
+  width: 100%;
+  height: auto;
+  transform: translateX(-50%);
+}
+
+.qams-summary-greeting .qams-summary-icon {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.qams-greeting-line {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 0.55rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.qams-summary-greeting .qams-greeting-line,
+.qams-summary-greeting .qams-summary-caption {
+  position: relative;
+  z-index: 3;
+  max-width: 72%;
+}
+
+.qams-summary-greeting .qams-summary-caption {
+  grid-row: 3;
+  align-self: end;
+  font-size: 0.9rem;
+}
+
+.qams-summary-metric-row .qams-summary-card {
+  min-height: 7.25rem;
+}
+
+.qams-dashboard-filters {
+  margin-bottom: 3rem;
+}
+
+.qams-back-to-top {
+  position: fixed;
+  z-index: 1030;
+  right: 1.5rem;
+  bottom: 1.5rem;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 50%;
+  background: var(--bs-primary);
+  box-shadow: 0 4px 14px rgb(34 48 62 / 22%);
+  color: #fff;
+  font-size: 1.25rem;
+  text-decoration: none;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.qams-back-to-top:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 7px 18px rgb(34 48 62 / 28%);
+  color: #fff;
+}
+
+.qams-back-to-top[hidden] {
+  display: none !important;
+}
+
+.qams-dashboard-analytics-panel [data-local-analytics-filters] {
+  display: none !important;
+}
+
+.qams-dashboard-analytics-panel .table thead {
+  --bs-table-header-bg-color: color-mix(in srgb, var(--qams-sky-blue) 16%, #fff);
+  --bs-heading-color: #315d82;
+}
+
+.qams-dashboard-analytics-panel .table-sm {
+  font-size: 0.8rem;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) {
+  overflow: hidden;
+  border: 1px solid #d8e3f1;
+  border-radius: 1rem;
+  box-shadow: 0 0.125rem 0.35rem rgba(19, 54, 91, 0.035);
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) > .table-responsive {
+  border: 0;
+  border-radius: 0;
+  clip-path: none;
+}
+
+.qams-dashboard-analytics-panel #gad-proposals .qams-gad-proposals-toolbar {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid #e0e8f2;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) > .card-footer {
+  padding: 0.75rem 1rem !important;
+  border-top: 1px solid #e8edf4;
+  background: #fff;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) > .card-footer .pagination {
+  margin-bottom: 0;
+}
+
+.qams-dashboard-analytics-panel .qams-campus-comparison-table {
+  font-size: var(--bs-body-font-size);
+  text-align: center;
+}
+
+.qams-dashboard-analytics-panel .qams-campus-comparison-table thead th {
+  font-size: 0.85em;
+}
+
+.qams-dashboard-analytics-panel .qams-campus-comparison-table tbody th {
+  font-size: 0.8rem;
+  text-transform: none;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) .table {
+  font-size: 0.8rem;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) .table :is(th, td) {
+  padding-block: 0.5rem;
+  font-size: 0.8rem;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) .table thead th {
+  padding-block: 0.75rem;
+  font-size: 0.72rem;
+}
+
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) .table thead tr:first-child > :first-child,
+.qams-dashboard-analytics-panel :is(#gad-proposals, #gad-accomplishments) .table thead tr:first-child > :last-child {
+  border-radius: 0 !important;
+}
+
+.qams-dashboard-analytics-panel .table thead th {
+  padding-block: 0.75rem;
+  border-bottom: 1px solid #dce8f2;
+  color: #315d82;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+.qams-dashboard-analytics-panel .table tbody th,
+.qams-dashboard-analytics-panel .table tbody td {
+  padding-block: 0.75rem;
+  border-bottom-color: #e8edf4;
+  vertical-align: middle;
+}
+
+.qams-dashboard-analytics-panel .table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.table-responsive:has(> .table) {
+  overflow-x: auto;
+  border: 1px solid #d8e3f1;
+  border-radius: 1rem;
+  background-color: #fff;
+  clip-path: inset(0 round 1rem);
+}
+
+.table-responsive:has(> .table) > .table thead tr:first-child > :first-child {
+  border-top-left-radius: 0.95rem;
+}
+
+.table-responsive:has(> .table) > .table thead tr:first-child > :last-child {
+  border-top-right-radius: 0.95rem;
+}
+
+#quality-forms-results .table thead tr:first-child > :first-child,
+#quality-forms-results .table thead tr:first-child > :last-child {
+  border-radius: 0 !important;
+}
+
+#quality-forms-results > .table-responsive {
+  border: 0;
+  border-radius: 0;
+  clip-path: none;
+}
+
+.table-responsive:has(> .table) > .table tbody tr:last-child > :first-child {
+  border-bottom-left-radius: 0.95rem;
+}
+
+.table-responsive:has(> .table) > .table tbody tr:last-child > :last-child {
+  border-bottom-right-radius: 0.95rem;
+}
+
+:is(.qams-dashboard-analytics-panel, [data-gad-analytics]) .card:has(> .table-responsive) {
+  overflow: hidden;
+  border: 1px solid #d8e3f1;
+  border-radius: 1rem;
+  box-shadow: 0 0.125rem 0.35rem rgba(19, 54, 91, 0.035);
+}
+
+:is(.qams-dashboard-analytics-panel, [data-gad-analytics]) .card > .table-responsive:has(> .table) {
+  border: 0;
+  border-radius: 0;
+  clip-path: none;
+}
+
+:is(.qams-dashboard-analytics-panel, [data-gad-analytics]) .card > .table-responsive:has(> .table) > .table tbody tr:last-child > :first-child,
+:is(.qams-dashboard-analytics-panel, [data-gad-analytics]) .card > .table-responsive:has(> .table) > .table tbody tr:last-child > :last-child {
+  border-radius: 0;
+}
+
+.qams-quality-form-activity {
+  position: fixed;
+  z-index: 1080;
+  inset-block-start: 4.5rem;
+  inset-inline-end: 1rem;
+  display: flex;
+  width: min(28rem, calc(100vw - 2rem));
+  align-items: flex-start;
+  gap: 0.65rem;
+  margin: 0;
+  box-shadow: var(--bs-box-shadow);
+}
+
+.qams-quality-form-activity[hidden] {
+  display: none !important;
+}
+
+.qams-quality-form-activity-spinner {
+  flex: 0 0 auto;
+  animation: qams-quality-form-activity-spin 1s linear infinite;
+}
+
+@keyframes qams-quality-form-activity-spin {
+  to { transform: rotate(360deg); }
+}
+
+.qams-greeting-hello {
+  flex: 0 0 auto;
+  color: rgb(255 255 255 / 90%);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.25rem, 1.7vw, 1.5rem);
+  font-style: normal;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.qams-greeting-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #fff;
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.75rem, 2.4vw, 2.1rem);
+  font-weight: 300;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .qams-dashboard-toolbar {
   display: flex;
   align-items: center;
@@ -655,8 +966,12 @@
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 1rem;
-  margin-bottom: 3rem;
+  gap: 1rem 2rem;
+  margin-bottom: 2rem;
+}
+
+.qams-qf-template-header {
+  margin-bottom: 2.25rem;
 }
 
 .qams-gad-monthly-charts {
@@ -670,19 +985,267 @@
   font-size: 0.8rem;
 }
 
+#quality-forms-results {
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  box-shadow: 0 0.4rem 1.2rem rgba(19, 54, 91, 0.14);
+}
+
+#quality-forms-results .qams-quality-forms-toolbar {
+  display: flex;
+  align-items: end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 1rem;
+  background: #fff;
+}
+
+.qams-qf-template-controls {
+  display: grid;
+  grid-template-columns: minmax(12rem, 13.5rem) minmax(20rem, 42rem);
+  align-items: start;
+  column-gap: 1.5rem;
+  row-gap: 0;
+}
+
+.qams-qf-template-toolbar {
+  margin-bottom: 1.5rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.qams-qf-template-workspace {
+  overflow: visible;
+  border: 0;
+  box-shadow: 0 0.35rem 1rem rgb(19 54 91 / 12%);
+}
+
+.qams-qf-template-workspace > .card-body {
+  padding: 1.25rem;
+}
+
+.qams-qf-template-scope {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+}
+
+.qams-qf-template-scope legend {
+  float: none;
+  width: auto;
+  height: 1.25rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.25rem;
+}
+
+.qams-qf-template-picker {
+  min-width: 0;
+  max-width: none;
+  margin: 0;
+}
+
+.qams-qf-template-picker .form-label {
+  display: block;
+  height: 1.25rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.25rem;
+}
+
+.qams-qf-template-picker .form-select {
+  min-height: 2.75rem;
+}
+
+#quality-form-select-help {
+  min-height: 1.25rem;
+  margin-top: 0.375rem;
+}
+
+.qams-qf-template-note {
+  margin-top: 0.5rem;
+}
+
+@media (max-width: 767.98px) {
+  .qams-qf-template-controls {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 1rem;
+  }
+
+  .qams-qf-template-scope {
+    min-width: 0;
+  }
+}
+
+@media (min-width: 768px) {
+  .qams-qf-template-header {
+    align-items: flex-start;
+    margin-bottom: 2.25rem;
+  }
+
+  .qams-qf-template-controls {
+    grid-template-columns: minmax(12rem, 13.5rem) minmax(20rem, 42rem);
+  }
+}
+
+#quality-forms-results .qams-quality-forms-search-field {
+  flex: 1 1 20rem;
+  min-width: 12rem;
+}
+
+#quality-forms-results .qams-quality-forms-filter-field {
+  flex: 0 1 10rem;
+  min-width: 8rem;
+}
+
+#quality-forms-results .qams-quality-forms-toolbar .form-label {
+  margin-bottom: 0.25rem;
+  color: #58718f;
+  font-size: 0.75rem;
+}
+
+#quality-forms-results .qams-quality-forms-toolbar .form-control,
+#quality-forms-results .qams-quality-forms-toolbar .form-select {
+  min-height: 2.4rem;
+  border-color: #cbd9e9;
+  border-radius: 0.55rem;
+  background-color: #fff;
+  color: #16385f;
+  font-size: 0.8rem;
+}
+
+#quality-forms-results .qams-quality-forms-toolbar .form-control::placeholder {
+  color: #90a2b8;
+}
+
+#quality-forms-results .qams-quality-forms-import-button {
+  min-height: 2.4rem;
+  padding-inline: 1rem;
+  background: #123b68;
+  border-color: #123b68;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+#quality-forms-results .qams-quality-forms-actions-disclosure {
+  flex: 1 1 100%;
+  padding-top: 0.45rem;
+}
+
+#quality-forms-results .qams-quality-forms-actions-disclosure summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 0.4rem;
+  color: #16385f;
+  cursor: pointer;
+  font-size: 0.8rem;
+  font-weight: 500;
+  list-style: none;
+}
+
+#quality-forms-results .qams-quality-forms-actions-disclosure summary::-webkit-details-marker {
+  display: none;
+}
+
+#quality-forms-results .qams-quality-forms-actions-disclosure summary::before {
+  content: '▸';
+  color: #58718f;
+  font-size: 0.95rem;
+  transition: transform 140ms ease;
+}
+
+#quality-forms-results .qams-quality-forms-actions-disclosure[open] summary::before {
+  transform: rotate(90deg);
+}
+
+#quality-forms-results .qams-quality-forms-actions-disclosure summary:focus-visible {
+  border-radius: 0.2rem;
+  outline: 2px solid rgba(var(--bs-primary-rgb), 0.55);
+  outline-offset: 3px;
+}
+
+#quality-forms-results .qams-quality-forms-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  padding-top: 0.8rem;
+}
+
+#quality-forms-results .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: #16385f;
+  font-size: 0.8rem;
+  min-width: 36rem;
+}
+
+#quality-forms-results .table thead {
+  --bs-table-header-bg-color: #f3f6fa;
+  --bs-heading-color: #58718f;
+}
+
+#quality-forms-results .table thead th {
+  padding-block: 0.8rem;
+  border-bottom: 1px solid #e0e8f2;
+  background-color: color-mix(in srgb, var(--qams-sky-blue) 16%, #fff);
+  color: #58718f;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+
+#quality-forms-results .table tbody tr {
+  transition: background-color 140ms ease;
+}
+
+#quality-forms-results .table tbody tr:hover {
+  --bs-table-bg: #f8fafd;
+}
+
+#quality-forms-results .table tbody th,
+#quality-forms-results .table tbody td {
+  padding-block: 0.9rem;
+  font-size: 0.8rem;
+  border-bottom-color: #e8edf4;
+  vertical-align: middle;
+}
+
+#quality-forms-results .table tbody th {
+  color: #16385f;
+  font-weight: 600;
+}
+
+#quality-forms-results .table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+#quality-forms-results .table tbody tr[tabindex] {
+  cursor: pointer;
+}
+
+#quality-forms-results .table tbody tr[tabindex]:focus-visible {
+  outline: 2px solid rgba(var(--bs-primary-rgb), 0.65);
+  outline-offset: -2px;
+}
+
 .qams-system-detail .table th {
   font-size: 0.72rem;
 }
 
 :is(.qams-system-detail, #quality-forms-results) .table thead {
-  --bs-table-header-bg-color: var(--bs-primary);
-  --bs-heading-color: var(--bs-white);
+  --bs-table-header-bg-color: color-mix(in srgb, var(--qams-sky-blue) 16%, #fff);
+  --bs-heading-color: #315d82;
 }
 
 .qams-quality-forms-search .form-control {
   padding-inline-start: 2.75rem;
   border-radius: var(--bs-border-radius-lg);
   background-color: var(--bs-paper-bg, var(--bs-body-bg));
+}
+
+#quality-forms-results .qams-quality-forms-search .form-control {
+  padding-inline-start: 2.5rem;
 }
 
 .qams-quality-forms-search .icon-base {
@@ -732,7 +1295,6 @@
 }
 
 :is(#gad-proposals, #gad-accomplishments, #quality-forms-results) .table :is(th, td) {
-  font-size: inherit;
   padding-inline: 0.875rem;
 }
 
@@ -746,6 +1308,45 @@
 .qams-gad-proposals-scroll {
   min-block-size: 46rem;
   overflow-x: auto;
+}
+
+#gad-proposals .qams-gad-proposals-toolbar {
+  display: flex;
+  align-items: end;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  padding: 0.7rem 1rem;
+  background: #fff;
+}
+
+#gad-proposals .qams-gad-proposals-toolbar .qams-quality-forms-search-field {
+  flex: 1 1 20rem;
+  min-width: 12rem;
+}
+
+#gad-proposals .qams-gad-proposals-toolbar .qams-quality-forms-filter-field {
+  flex: 0 1 11rem;
+  min-width: 9rem;
+}
+
+#gad-proposals .qams-gad-proposals-toolbar .form-label {
+  margin-bottom: 0.25rem;
+  color: #58718f;
+  font-size: 0.75rem;
+}
+
+#gad-proposals .qams-gad-proposals-toolbar .form-control,
+#gad-proposals .qams-gad-proposals-toolbar .form-select {
+  min-height: 2.4rem;
+  border-color: #cbd9e9;
+  border-radius: 0.55rem;
+  background-color: #fff;
+  color: #16385f;
+  font-size: 0.8rem;
+}
+
+#gad-proposals .qams-gad-proposals-toolbar .qams-quality-forms-search .form-control {
+  padding-inline-start: 2.5rem;
 }
 
 .qams-gad-proposals-scroll .table {
@@ -861,7 +1462,89 @@
   overflow-y: auto;
 }
 
+.qams-qf-details-modal,
+.qams-qf-google-modal {
+  overflow: visible;
+  pointer-events: none;
+}
+
+.qams-qf-details-modal.show,
+.qams-qf-google-modal.show {
+  display: block;
+}
+
+.qams-qf-details-modal {
+  z-index: 1060;
+}
+
+.qams-qf-shared-backdrop {
+  z-index: 1050;
+}
+
+.qams-qf-details-modal .modal-content {
+  background-color: #fff !important;
+  opacity: 1 !important;
+  filter: none !important;
+}
+
+.qams-qf-details-modal .modal-dialog,
+.qams-qf-google-modal .modal-dialog {
+  position: absolute;
+  top: 6vh;
+  height: min(70dvh, 42rem);
+  margin: 0;
+  transform: none !important;
+  pointer-events: auto;
+}
+
+.qams-qf-details-modal .modal-dialog {
+  left: calc(50vw - 30vw);
+  width: 18vw;
+}
+
+.qams-qf-google-modal .modal-dialog {
+  left: calc(50vw - 11vw);
+  width: 40vw;
+  height: min(52dvh, 30rem);
+}
+
+.qams-qf-details-modal .modal-content,
+.qams-qf-google-modal .modal-content {
+  height: 100%;
+  background: var(--bs-modal-bg);
+}
+
+.qams-qf-details-modal .qams-quality-file-metadata {
+  overflow-y: auto;
+}
+
+.qams-qf-google-modal .qams-quality-file-preview {
+  height: 100%;
+}
+
+#quality-form-list-preview .qams-quality-file-preview .quality-form-word-preview {
+  block-size: 100%;
+  min-block-size: 0;
+  height: 100%;
+}
+
 @media (max-width: 991.98px) {
+  .qams-qf-details-modal .modal-dialog,
+  .qams-qf-google-modal .modal-dialog {
+    left: 4vw;
+    width: 92vw;
+  }
+
+  .qams-qf-details-modal .modal-dialog {
+    top: 3vh;
+    height: 27dvh;
+  }
+
+  .qams-qf-google-modal .modal-dialog {
+    top: 32vh;
+    height: 65dvh;
+  }
+
   #quality-form-list-preview .modal-body > .row {
     block-size: auto !important;
   }
@@ -892,6 +1575,68 @@
 
 .qams-detail-metric .qams-metric-value {
   font-size: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+#quality-forms-metrics .qams-quality-metric-card {
+  min-height: 116px;
+  border: 1px solid var(--bs-border-color);
+  box-shadow: var(--bs-box-shadow-sm);
+  transition: none;
+}
+
+#quality-forms-metrics .qams-quality-metric-card::before,
+#quality-forms-metrics .qams-quality-metric-card::after {
+  display: none !important;
+  content: none !important;
+}
+
+#quality-forms-metrics .qams-quality-metric-card:hover {
+  transform: none;
+  box-shadow: var(--bs-box-shadow-sm);
+}
+
+#quality-forms-metrics .qams-quality-metric-card .card-body {
+  padding: 1rem;
+}
+
+#quality-forms-metrics .qams-quality-metric-icon {
+  display: grid;
+  width: 2.5rem;
+  height: 2.5rem;
+  align-self: center;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+}
+
+#quality-forms-metrics .qams-quality-metric-icon .icon-base {
+  display: block;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+
+#quality-forms-metrics .qams-metric-label {
+  display: block;
+  min-height: 0;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+#quality-forms-metrics .qams-metric-value {
+  display: block;
+  color: #253348;
+  font-size: clamp(1.25rem, 2.5vw, 2rem);
+}
+
+#quality-forms-metrics .min-w-0 {
+  min-width: 0;
+}
+
+@media (min-width: 1200px) {
+  #quality-forms-metrics .qams-quality-metric-column {
+    width: 16.666667%;
+  }
 }
 
 .qams-ces-filter-label {
@@ -1092,25 +1837,6 @@ h5.qams-ces-section-title {
   font-size: 1.125rem;
 }
 
-.qams-ces-demographic-chart-wrap {
-  display: grid;
-  width: 216px;
-  min-height: 216px;
-  align-items: center;
-  justify-content: center;
-  place-items: center;
-  align-self: center;
-}
-
-.qams-ces-demographic-donut {
-  width: 216px;
-  height: 216px;
-}
-
-.qams-ces-demographic-donut[hidden] {
-  display: none;
-}
-
 .qams-ces-gender-count::before {
   width: 0.55rem;
   height: 0.55rem;
@@ -1125,13 +1851,6 @@ h5.qams-ces-section-title {
 
 .qams-hrmis-gender-unknown::before {
   background: var(--bs-secondary);
-}
-
-.qams-ces-demographic-empty {
-  width: 185px;
-  height: 185px;
-  border: 46px solid var(--bs-secondary-bg);
-  border-radius: 50%;
 }
 
 .qams-ces-financial-panel {
@@ -1152,10 +1871,6 @@ h5.qams-ces-section-title {
   padding: 0.35rem 0.65rem;
 }
 
-.qams-ces-demographic-empty[hidden] {
-  display: none;
-}
-
 .qams-ces-gender-values {
   display: flex;
   flex-wrap: wrap;
@@ -1172,24 +1887,6 @@ h5.qams-ces-section-title {
   gap: 0.35rem;
 }
 
-.qams-ces-view-toggle .btn {
-  display: grid;
-  width: 2rem;
-  height: 2rem;
-  padding: 0;
-  place-items: center;
-  border-color: #e6eaf0;
-  color: #7a8699;
-  font-size: 1rem;
-}
-
-.qams-ces-view-toggle .btn.active {
-  border-color: var(--bs-primary);
-  background: var(--bs-primary);
-  color: #fff;
-}
-
-.qams-ces-demographic-cards[hidden],
 .qams-ces-demographic-overview[hidden] {
   display: none !important;
 }
@@ -1285,6 +1982,17 @@ h5.qams-ces-section-title {
 }
 
 @media (max-width: 575.98px) {
+  .qams-greeting-figure {
+    top: -1.5rem;
+    right: 1.75rem;
+    width: 9.5rem;
+  }
+
+  .qams-summary-greeting .qams-greeting-line,
+  .qams-summary-greeting .qams-summary-caption {
+    max-width: 66%;
+  }
+
   .qams-dashboard-controls {
     align-items: flex-start;
   }

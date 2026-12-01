@@ -61,4 +61,43 @@ class QualityFormFooterFields
             }
         }
     }
+
+    public function bodyFields(DOMElement $paragraph): array
+    {
+        $xpath = new DOMXPath($paragraph->ownerDocument);
+        $xpath->registerNamespace('w', self::WORD);
+        $fields = [];
+        foreach ($xpath->query('.//w:t', $paragraph) as $node) {
+            if (! preg_match('/^(\s*(Doc\.?\s*Code|Revision|Date)\s*:\s*)(.*)$/iu', $node->textContent, $match)) {
+                continue;
+            }
+            $field = match (strtolower($match[2])) {
+                'date' => 'date',
+                'revision' => 'revision',
+                default => 'code',
+            };
+            $fields[$field] ??= ['field' => $field, 'label' => $match[1], 'value' => $match[3]];
+        }
+
+        return array_values($fields);
+    }
+
+    public function applyBodyFields(DOMElement $paragraph, array $fields): void
+    {
+        $xpath = new DOMXPath($paragraph->ownerDocument);
+        $xpath->registerNamespace('w', self::WORD);
+        foreach ($xpath->query('.//w:t', $paragraph) as $node) {
+            if (! preg_match('/^(\s*(Doc\.?\s*Code|Revision|Date)\s*:\s*)(.*)$/iu', $node->textContent, $match)) {
+                continue;
+            }
+            $field = match (strtolower($match[2])) {
+                'date' => 'date',
+                'revision' => 'revision',
+                default => 'code',
+            };
+            if (array_key_exists($field, $fields)) {
+                $node->textContent = $match[1].$fields[$field];
+            }
+        }
+    }
 }

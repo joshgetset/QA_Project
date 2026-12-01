@@ -35,10 +35,15 @@ use Illuminate\Support\Str;
         $activeClass = null;
         $currentRouteName = Route::currentRouteName();
         $isExecutiveDashboardMenu = $menu->slug === 'dashboard-analytics';
+        $isQualityFormsMenu = $menu->slug === 'quality-forms-menu';
         $isDashboardMenuToggle = $isExecutiveDashboardMenu && in_array($currentRouteName, ['dashboard-analytics', 'qams.system'], true);
+        $activeClass = $isExecutiveDashboardMenu ? 'open' : null;
 
         if ($currentRouteName === $menu->slug) {
-        $activeClass = isset($menu->submenu) && ! $isExecutiveDashboardMenu ? 'active open' : 'active';
+        $activeClass = isset($menu->submenu) ? 'active open' : 'active';
+        }
+        elseif ($isQualityFormsMenu && $currentRouteName === 'quality-forms') {
+        $activeClass = 'open';
         }
         elseif (isset($menu->submenu)) {
         if ($currentRouteName === 'qams.system' && collect($menu->submenu)->contains(fn ($item) => isset($item->systemKey) && (
@@ -64,7 +69,7 @@ use Illuminate\Support\Str;
 
         {{-- main menu --}}
         <li class="menu-item {{$activeClass}}">
-            <a href="{{ $isDashboardMenuToggle ? 'javascript:void(0);' : (isset($menu->url) ? url($menu->url) : 'javascript:void(0);') }}" class="{{ isset($menu->submenu) && (! $isExecutiveDashboardMenu || $isDashboardMenuToggle) ? 'menu-link menu-toggle' : 'menu-link' }} {{ $currentRouteName === $menu->slug ? 'menu-active-route' : '' }}" @if (isset($menu->target) and !empty($menu->target)) target="_blank" @endif>
+            <a href="{{ $isDashboardMenuToggle || $isQualityFormsMenu ? 'javascript:void(0);' : (isset($menu->url) ? url($menu->url) : 'javascript:void(0);') }}" class="{{ isset($menu->submenu) && (! $isExecutiveDashboardMenu || $isDashboardMenuToggle) ? 'menu-link menu-toggle' : 'menu-link' }} {{ $currentRouteName === $menu->slug && ! $isQualityFormsMenu ? 'menu-active-route' : '' }}" @if (isset($menu->target) and !empty($menu->target)) target="_blank" @endif>
                 @isset($menu->icon)
                 <i class="{{ $menu->icon }}"></i>
                 @endisset

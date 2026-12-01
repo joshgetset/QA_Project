@@ -31,9 +31,9 @@
         ];
     @endphp
 
-    <div data-gad-analytics data-chart-data="{{ json_encode($chartData, JSON_THROW_ON_ERROR) }}">
-        <section class="mb-12" aria-label="Filter proposal analytics">
-            <form method="GET" class="row g-3 align-items-end" data-gad-filters>
+    <div data-gad-analytics data-dashboard-panel="{{ ($dashboardPanel ?? false) ? 'true' : 'false' }}" data-chart-data="{{ json_encode($chartData, JSON_THROW_ON_ERROR) }}">
+        <section class="mb-12" aria-label="Filter proposal analytics" @if (($dashboardPanel ?? false)) data-local-analytics-filters @endif>
+            <form method="GET" class="row g-3 align-items-end" action="{{ ($dashboardPanel ?? false) ? route('dashboard.analytics-panel', ['system' => 'system-13']) : url()->current() }}" data-gad-filters @if ($dashboardPanel ?? false) data-analytics-panel-form @endif>
                 <div class="col-12 col-md-6 col-xl">
                     <label class="form-label qams-ces-filter-label" for="gad-campus"><i class="icon-base ri ri-building-2-line me-1" aria-hidden="true"></i>Campus</label>
                     <select class="form-select qams-ces-filter-select" id="gad-campus" name="campus">
@@ -72,12 +72,16 @@
             </form>
         </section>
 
-        <div class="row row-cols-1 row-cols-md-3 g-3 mb-4">
+        <div @class(['row g-3 mb-4', 'row-cols-1 row-cols-md-2' => ($dashboardPanel ?? false), 'row-cols-1 row-cols-md-3' => !($dashboardPanel ?? false)])>
             @foreach ([
                 ['label' => 'Total Gender Responsive Proposals', 'value' => $gad['genderResponsiveTotal'], 'icon' => 'ri-checkbox-circle-line', 'primary' => true],
                 ['label' => 'Planned proposal beneficiaries', 'value' => $gad['beneficiaryTotal'], 'icon' => 'ri-group-line'],
                 ['label' => 'Accomplishment reports', 'value' => $gad['accomplishmentTotal'], 'icon' => 'ri-file-list-3-line'],
             ] as $metric)
+                @if (($dashboardPanel ?? false) && ($metric['primary'] ?? false))
+                    <span class="visually-hidden" data-filtered-metric="system-13" data-value="{{ $metric['value'] }}"></span>
+                @endif
+                @continue(($dashboardPanel ?? false) && ($metric['primary'] ?? false))
                 <div class="col">
                     <div @class(['card qams-summary-card qams-analytics-summary-card h-100', 'qams-analytics-summary-primary' => $metric['primary'] ?? false])>
                         <div class="card-body">
@@ -178,6 +182,32 @@
             <p class="mb-0 text-body-secondary">Proposal details and beneficiary counts for the selected cohort.</p>
         </div>
         <section class="card mb-4" id="gad-proposals" aria-labelledby="gad-proposals-title">
+            <form method="GET" class="qams-quality-forms-toolbar qams-gad-proposals-toolbar"
+                action="{{ ($dashboardPanel ?? false) ? route('dashboard.analytics-panel', ['system' => 'system-13']) : url()->current() }}"
+                @if ($dashboardPanel ?? false) data-analytics-panel-form @endif>
+                @foreach (['campus', 'department', 'year', 'month'] as $filterName)
+                    @if (request()->filled($filterName))
+                        <input type="hidden" name="{{ $filterName }}" value="{{ request($filterName) }}">
+                    @endif
+                @endforeach
+                <div class="qams-quality-forms-search-field">
+                    <label class="form-label" for="gad-proposal-search">Search proposals</label>
+                    <div class="qams-quality-forms-search position-relative">
+                        <i class="icon-base ri ri-search-line" aria-hidden="true"></i>
+                        <input class="form-control" type="search" id="gad-proposal-search" name="proposal_search"
+                            value="{{ request('proposal_search') }}" placeholder="Reference, title or department">
+                    </div>
+                </div>
+                <div class="qams-quality-forms-filter-field">
+                    <label class="form-label" for="gad-proposal-status">Status</label>
+                    <select class="form-select" id="gad-proposal-status" name="proposal_status">
+                        <option value="">All statuses</option>
+                        @foreach (['submitted' => 'Submitted', 'approved' => 'Approved', 'ongoing' => 'Ongoing', 'overdue' => 'Overdue', 'completed' => 'Completed'] as $value => $label)
+                            <option value="{{ $value }}" @selected(request('proposal_status') === $value)>{{ $label }}</option>
+                        @endforeach
+                    </select>
+                </div>
+            </form>
             <div class="table-responsive qams-gad-proposals-scroll" tabindex="0" role="region" aria-label="Proposals table">
                 <table class="table mb-0 align-middle">
                     <thead>

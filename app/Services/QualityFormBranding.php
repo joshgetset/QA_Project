@@ -6,9 +6,9 @@ use App\Models\QualityFormDocument;
 use App\Models\QualityFormTemplate;
 use DOMDocument;
 use DOMElement;
+use DOMNode;
 use DOMXPath;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
@@ -18,7 +18,6 @@ class QualityFormBranding
 {
     public function __construct(
         private QualityFormFooterFields $footerFields,
-        private QualityFormBrandedDrivePreview $drivePreviews,
     ) {}
 
     private const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -26,6 +25,17 @@ class QualityFormBranding
     private const TYPES = 'http://schemas.openxmlformats.org/package/2006/content-types';
     private const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     private const DRAWING = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+    private const STANDARD_LOGO_SIZES = [
+        'header' => [
+            'bce680ab009804d03faeb05e89e32516693ea45897d64bee0f04ab9466ed5c49' => [2833370, 894715],
+            'f739d8ae9faa00873b01599bcbe9d56ccbba75729de4a91a46649a881a164ecc' => [758825, 839470],
+            '5e12e33563a506485a99f91c061b2511ef9b0fb10c85b0a685ba11bd97b435f2' => [758825, 839470],
+        ],
+        'footer' => [
+            '8e8eefd59820a921416d770099d01346ce93c54fe346df9d052f7a6293526ab3' => [914400, 914400],
+            '242169d9194c04e8f5c4421b24a9aaca0d9933f77d24cae193464ab92901aeb2' => [1625600, 914400],
+        ],
+    ];
 
     private const PROPERTY_ORDER = [
         'rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike',
@@ -35,16 +45,10 @@ class QualityFormBranding
 
     public function effectivePath(QualityFormDocument $document): string
     {
-        $disk = Storage::disk('local');
         $source = $document->localPath();
         if (strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) !== 'docx') {
             return $source;
         }
-        if (app(QualityFormStorage::class)->driveId($document->currentStoragePath()) !== null
-            && $this->drivePreviews->driveId($document) !== null) {
-            return $source;
-        }
-
         $settings = QualityFormTemplate::effectiveSettings(
             QualityFormTemplate::current(), QualityFormTemplate::current($document->id), $document->id
         );
@@ -52,37 +56,7 @@ class QualityFormBranding
             return $source;
         }
 
-        $hash = hash_file('sha256', $source);
-        if ($hash === false) {
-            throw new RuntimeException('Could not read the Word file for branding.');
-        }
-        $key = hash('sha256', 'overlay-sizing-v1:'.$hash.json_encode($settings, JSON_THROW_ON_ERROR));
-        $path = $disk->path('quality-forms/branded/'.$key.'.docx');
-        if (is_file($path)) {
-            return $path;
-        }
-
-        File::ensureDirectoryExists(dirname($path), 0700);
-        $staged = tempnam(dirname($path), 'branding-');
-        if ($staged === false) {
-            throw new RuntimeException('Could not prepare the branded Word file.');
-        }
-        $copy = null;
-        try {
-            $copy = $this->brandedCopy($document, $settings);
-            if (! copy($copy, $staged) || (! is_file($path) && ! @rename($staged, $path) && ! is_file($path))) {
-                throw new RuntimeException('Could not save the branded Word file.');
-            }
-
-            return $path;
-        } finally {
-            if ($copy !== null) {
-                unlink($copy);
-            }
-            if (is_file($staged)) {
-                unlink($staged);
-            }
-        }
+        return $this->brandedCopy($document, $settings);
     }
 
     public function brandedCopy(
@@ -152,6 +126,38 @@ class QualityFormBranding
                 for ($index = 0, $count = $package->numFiles; $index < $count; $index++) {
                     $name = $package->getNameIndex($index);
                     if (! preg_match('~^word/(header|footer)[^/]*\.xml$~', $name, $part)) {
+                        if ($name === 'word/document.xml') {
+                            $documentEdits = array_replace(
+                                $settings['footer']['embedded_images'] ?? [],
+                                $settings['header']['embedded_images'] ?? [],
+                            );
+                            $bodyEdits = $this->embeddedEdits($package, $name, $documentEdits);
+                            if ($bodyEdits !== []) {
+                                $xml = $package->getFromIndex($index, 16 * 1024 * 1024);
+                                $body = new DOMDocument();
+                                if (! is_string($xml) || ! $body->loadXML($xml, LIBXML_NONET | LIBXML_NOERROR | LIBXML_NOWARNING)
+                                    || $body->doctype !== null) {
+                                    throw new RuntimeException('The Word document body is invalid.');
+                                }
+                                $hasMoves = array_filter($bodyEdits, fn ($edit) => empty($edit['removed']));
+                                $spacer = null;
+                                if ($hasMoves) {
+                                    $types ??= $this->loadPackageXml($package, '[Content_Types].xml');
+                                    $spacerBytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII=');
+                                    $this->packageImage($package, $types, 'qams-layout-spacer.png', 'png', $spacerBytes);
+                                    $relationships = $this->loadPackageXml($package, 'word/_rels/document.xml.rels');
+                                    $spacer = $this->linkImage($relationships, 'qams-layout-spacer.png');
+                                    if (! $package->addFromString('word/_rels/document.xml.rels', $relationships->saveXML())) {
+                                        throw new RuntimeException('Could not update the document image links.');
+                                    }
+                                }
+                                $anchorParagraph = null;
+                                $this->moveEmbeddedImages($body, $bodyEdits, 3000000, $spacer, $anchorParagraph);
+                                if (! $package->addFromString($name, $body->saveXML())) {
+                                    throw new RuntimeException('Could not update the Word document images.');
+                                }
+                            }
+                        }
                         if ($uniformTypography && !$document?->latestFileRevision && preg_match('~^word/(?:document|styles|footnotes|endnotes|theme/theme\d+)\.xml$~', $name)) {
                             $xml = $package->getFromIndex($index);
                             if ($xml !== false && ($updated = $this->useAptos($xml, $uniformTypography)) !== $xml
@@ -176,6 +182,18 @@ class QualityFormBranding
                         $section['hide_document_fields'] = $blankBody;
                     }
                     $edits = $this->embeddedEdits($package, $name, $section['embedded_images'] ?? []);
+                    foreach ($edits as &$edit) {
+                        $standardSize = (int) ($edit['base_width'] ?? 0) > 0 && (int) ($edit['base_height'] ?? 0) > 0
+                            ? [(int) $edit['base_width'], (int) $edit['base_height']]
+                            : (self::STANDARD_LOGO_SIZES[$part[1]][$edit['hash']] ?? null);
+                        if ($standardSize !== null) {
+                            // Hash only standardized source images; preserve the actual
+                            // Word extent from this file so users retain its approved size.
+                            $edit['standard_width'] = $standardSize[0];
+                            $edit['standard_height'] = $standardSize[1];
+                        }
+                    }
+                    unset($edit);
                     $hasMoves = array_filter($edits, fn ($edit) => empty($edit['removed']));
                     $relationshipPath = 'word/_rels/'.basename($name).'.rels';
                     $relationships = null;
@@ -207,6 +225,55 @@ class QualityFormBranding
                     $styled = $this->stylePart($xml, $section, $image, $edits, $index, $spacer);
                     if (! $package->addFromString($name, $styled)) {
                         throw new RuntimeException('Could not update the Word header or footer.');
+                    }
+                }
+                $documentId = $document?->id;
+                $bodyFields = $documentId ? ($settings['document_fields'][$documentId] ?? []) : [];
+                $bodyImageEdits = array_replace(
+                    $settings['header']['embedded_images'] ?? [],
+                    $settings['footer']['embedded_images'] ?? [],
+                );
+                $bodyTypography = collect(['header', 'footer'])->contains(fn ($section) =>
+                    isset($settings[$section]) && empty($settings[$section]['preserve_typography'])
+                );
+                if ($bodyFields !== [] || $bodyImageEdits !== [] || $bodyTypography) {
+                    $documentXml ??= $this->loadPackageXml($package, 'word/document.xml');
+                    $xpath = new DOMXPath($documentXml);
+                    $xpath->registerNamespace('w', self::WORD);
+                    foreach ($xpath->query('/w:document/w:body/w:p') as $paragraph) {
+                        if ($paragraph instanceof DOMElement && $bodyFields !== []) {
+                            $this->footerFields->applyBodyFields($paragraph, $bodyFields);
+                        }
+                    }
+                    foreach (['header', 'footer'] as $sectionName) {
+                        $section = $settings[$sectionName] ?? [];
+                        if ($section !== [] && empty($section['preserve_typography'])) {
+                            $this->styleDocumentBodySection($documentXml, $sectionName, $section);
+                        }
+                    }
+
+                    $edits = $this->embeddedEdits($package, 'word/document.xml', $bodyImageEdits);
+                    $hasMoves = array_filter($edits, fn ($edit) => empty($edit['removed']));
+                    if ($edits !== []) {
+                        $types ??= $this->loadPackageXml($package, '[Content_Types].xml');
+                        $relationshipPath = 'word/_rels/document.xml.rels';
+                        $documentRelationships ??= $package->locateName($relationshipPath) !== false
+                            ? $this->loadPackageXml($package, $relationshipPath)
+                            : new DOMDocument('1.0', 'UTF-8');
+                        if ($documentRelationships->documentElement === null) {
+                            $documentRelationships->appendChild($documentRelationships->createElementNS(self::PACKAGE_REL, 'Relationships'));
+                        }
+                        $spacer = null;
+                        if ($hasMoves) {
+                            $this->packageImage($package, $types, 'qams-layout-spacer.png', 'png',
+                                base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNgYAAAAAMAASsJTYQAAAAASUVORK5CYII='));
+                            $spacer = $this->linkImage($documentRelationships, 'qams-layout-spacer.png');
+                        }
+                        if (! $package->addFromString($relationshipPath, $documentRelationships->saveXML())) {
+                            throw new RuntimeException('Could not link the edited document images.');
+                        }
+                        $anchorParagraph = null;
+                        $this->moveEmbeddedImages($documentXml, $edits, 3000000, $spacer, $anchorParagraph);
                     }
                 }
                 if ($types !== null && ! $package->addFromString('[Content_Types].xml', $types->saveXML())) {
@@ -279,8 +346,8 @@ class QualityFormBranding
                 .'<Relationship Id="rIdHeader" Type="'.self::OFFICE_REL.'/header" Target="headerQams.xml"/>'
                 .'<Relationship Id="rIdFooter" Type="'.self::OFFICE_REL.'/footer" Target="footerQams.xml"/>'
                 .'</Relationships>');
-            $package->addFromString('word/headerQams.xml', '<w:hdr xmlns:w="'.self::WORD.'"><w:p><w:r><w:t>Header preview</w:t></w:r></w:p></w:hdr>');
-            $package->addFromString('word/footerQams.xml', '<w:ftr xmlns:w="'.self::WORD.'"><w:p><w:r><w:t>Footer preview</w:t></w:r></w:p></w:ftr>');
+            $package->addFromString('word/headerQams.xml', '<w:hdr xmlns:w="'.self::WORD.'"><w:p/></w:hdr>');
+            $package->addFromString('word/footerQams.xml', '<w:ftr xmlns:w="'.self::WORD.'"><w:p/></w:ftr>');
             $package->addFromString('word/document.xml', '<w:document xmlns:w="'.self::WORD.'" xmlns:r="'.self::OFFICE_REL.'"><w:body><w:p/>'
                 .'<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/>'
                 .'<w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>'
@@ -438,6 +505,55 @@ class QualityFormBranding
         return $part->saveXML();
     }
 
+    private function styleDocumentBodySection(DOMDocument $document, string $sectionName, array $settings): void
+    {
+        $xpath = new DOMXPath($document);
+        $xpath->registerNamespace('w', self::WORD);
+        $body = $xpath->query('/w:document/w:body')->item(0);
+        if (! $body instanceof DOMElement) {
+            return;
+        }
+
+        $paragraphs = [];
+        if ($sectionName === 'header') {
+            foreach ($body->childNodes as $block) {
+                if (! $block instanceof DOMElement || $block->localName === 'sectPr') {
+                    continue;
+                }
+                $text = trim($block->textContent);
+                if ($block->localName === 'tbl' || preg_match('/^(?:Note\s*:|[1-9][.)]\s|INCOMPLETE\s+GRADE\b)/iu', $text)) {
+                    break;
+                }
+                foreach ($xpath->query('.//w:p', $block) as $paragraph) {
+                    $paragraphs[] = $paragraph;
+                }
+            }
+        } else {
+            foreach ($xpath->query('/w:document/w:body/w:p') as $paragraph) {
+                if (preg_match('/(?:Doc\.?\s*Code\s*:|(?:REGISTRAR|INSTRUCTOR|STUDENT)[^\r\n]*COPY)/iu', $paragraph->textContent)) {
+                    $paragraphs[] = $paragraph;
+                }
+            }
+        }
+
+        foreach ($paragraphs as $paragraph) {
+            foreach ($xpath->query('.//w:r', $paragraph) as $run) {
+                $properties = $xpath->query('w:rPr', $run)->item(0);
+                if ($properties === null) {
+                    $properties = $run->insertBefore($document->createElementNS(self::WORD, 'w:rPr'), $run->firstChild);
+                }
+                $bold = in_array($settings['style'] ?? 'regular', ['bold', 'bold_italic'], true) ? '1' : '0';
+                $italic = in_array($settings['style'] ?? 'regular', ['italic', 'bold_italic'], true) ? '1' : '0';
+                $size = (string) (($settings['size'] ?? 10) * 2);
+                $this->setProperty($properties, 'rFonts', array_fill_keys(['ascii', 'hAnsi', 'eastAsia', 'cs'], $settings['font'] ?? 'Aptos'));
+                foreach (['b' => $bold, 'bCs' => $bold, 'i' => $italic, 'iCs' => $italic,
+                    'color' => ltrim($settings['color'] ?? '#000000', '#'), 'sz' => $size, 'szCs' => $size] as $name => $value) {
+                    $this->setProperty($properties, $name, ['val' => $value]);
+                }
+            }
+        }
+    }
+
     private function compactMottoSpacing(DOMXPath $xpath): void
     {
         foreach ($xpath->query('//w:tc/w:p') as $paragraph) {
@@ -494,7 +610,9 @@ class QualityFormBranding
             }
             $bytes = $package->getFromName($media);
             $hash = is_string($bytes) ? hash('sha256', $bytes) : null;
-            if ($hash !== null && isset($edits[$hash]) && ($dimensions = @getimagesizefromstring($bytes))) {
+            if ($hash !== null && isset($edits[$hash])
+                && (! empty($edits[$hash]['positioned']) || ! empty($edits[$hash]['removed']))
+                && ($dimensions = @getimagesizefromstring($bytes))) {
                 $matches[$link->getAttribute('Id')] = $edits[$hash] + [
                     'hash' => $hash,
                     'width' => $dimensions[0] * 9525,
@@ -506,7 +624,13 @@ class QualityFormBranding
         return $matches;
     }
 
-    private function moveEmbeddedImages(DOMDocument $part, array $edits, int $nextId, ?string $spacer, ?DOMElement &$anchorParagraph): void
+    private function moveEmbeddedImages(
+        DOMDocument $part,
+        array $edits,
+        int $nextId,
+        ?string $spacer,
+        ?DOMElement &$anchorParagraph,
+    ): void
     {
         $xpath = new DOMXPath($part);
         $xpath->registerNamespace('a', 'http://schemas.openxmlformats.org/drawingml/2006/main');
@@ -525,34 +649,60 @@ class QualityFormBranding
                 $extent = $drawing->getElementsByTagNameNS(self::DRAWING, 'extent')->item(0);
                 $width = (int) $extent?->getAttribute('cx') ?: $edit['width'];
                 $height = (int) $extent?->getAttribute('cy') ?: $edit['height'];
+                if (($edit['standard_width'] ?? 0) > 0 && ($edit['standard_height'] ?? 0) > 0) {
+                    $width = (int) $edit['standard_width'];
+                    $height = (int) $edit['standard_height'];
+                }
                 if (! empty($edit['removed'])) {
                     $drawing->parentNode?->removeChild($drawing);
                     break;
                 }
                 $attribute = $reference->hasAttributeNS(self::OFFICE_REL, 'embed') ? 'embed' : 'id';
                 $reference->setAttributeNS(self::OFFICE_REL, 'r:'.$attribute, $spacer);
-                if (isset($moved[$edit['hash']])) {
+                $targetParagraph = $part->documentElement->localName === 'document'
+                    ? $this->paragraphForNode($reference)
+                    : $anchorParagraph;
+                $moveKey = $part->documentElement->localName === 'document' && $targetParagraph !== null
+                    ? $edit['hash'].':'.spl_object_id($targetParagraph)
+                    : $edit['hash'];
+                if (isset($moved[$moveKey])) {
                     break;
                 }
 
-                $scale = min(1, 5943600 / $width, 1280160 / $height) * ($edit['scale'] ?? 100) / 100;
-                $scale = min($scale, 5943600 / $width, 1280160 / $height);
+                $scale = ($edit['scale'] ?? 100) / 100;
+                if (($edit['standard_width'] ?? 0) > 0) {
+                    $scale = min($scale, 5943600 / $width, 1280160 / $height);
+                }
                 $width = (int) round($width * $scale);
                 $height = (int) round($height * $scale);
-                $moved[$edit['hash']] = [
+                $moved[$moveKey] = [
                     'relationship' => $relationship,
                     'id' => $nextId++,
                     'width' => $width,
                     'height' => $height,
                     'left' => (int) round((5943600 - $width) * $edit['x'] / 100),
                     'top' => (int) round((1280160 - $height) * $edit['y'] / 100),
+                    'anchor' => $targetParagraph,
                 ];
                 break;
             }
         }
         foreach ($moved as $image) {
-            $this->insertImage($part, $image, $anchorParagraph);
+            $target = $image['anchor'] ?? $anchorParagraph;
+            unset($image['anchor']);
+            $this->insertImage($part, $image, $target);
         }
+    }
+
+    private function paragraphForNode(DOMNode $node): ?DOMElement
+    {
+        for ($parent = $node->parentNode; $parent instanceof DOMElement; $parent = $parent->parentNode) {
+            if ($parent->namespaceURI === self::WORD && $parent->localName === 'p') {
+                return $parent;
+            }
+        }
+
+        return null;
     }
 
     private function addImage(ZipArchive $package, DOMDocument $types, string $section, array $image, ?UploadedFile $upload): array
@@ -564,11 +714,14 @@ class QualityFormBranding
         $name = 'qams-'.$section.'-'.substr(hash('sha256', $bytes), 0, 16).'.'.$image['extension'];
         $this->packageImage($package, $types, $name, $image['extension'], $bytes);
 
-        $scale = min(1508760 / $image['width'], 594360 / $image['height']) * ($image['scale'] ?? 100) / 100;
-        $scale = min($scale, 5943600 / $image['width'], 1280160 / $image['height']);
+        $hash = hash('sha256', $bytes);
+        [$baseWidth, $baseHeight] = self::STANDARD_LOGO_SIZES[$section][$hash]
+            ?? [$image['width'], $image['height']];
+        $scale = ($image['scale'] ?? 100) / 100;
+        $scale = min($scale, 5943600 / $baseWidth, 1280160 / $baseHeight);
 
-        $width = (int) round($image['width'] * $scale);
-        $height = (int) round($image['height'] * $scale);
+        $width = (int) round($baseWidth * $scale);
+        $height = (int) round($baseHeight * $scale);
 
         return [
             'name' => $name, 'width' => $width, 'height' => $height,
@@ -649,7 +802,13 @@ class QualityFormBranding
             </w:r>
             XML);
         if ($anchorParagraph === null) {
-            $first = $part->documentElement->firstElementChild;
+            if ($part->documentElement->localName === 'document') {
+                $xpath = new DOMXPath($part);
+                $xpath->registerNamespace('w', self::WORD);
+                $first = $xpath->query('/w:document/w:body/w:p[1]')->item(0);
+            } else {
+                $first = $part->documentElement->firstElementChild;
+            }
             if ($first?->namespaceURI === self::WORD && $first->localName === 'p') {
                 $anchorParagraph = $first;
             } else {
@@ -659,7 +818,12 @@ class QualityFormBranding
                 foreach (['before' => '0', 'after' => '0', 'line' => '1', 'lineRule' => 'exact'] as $name => $value) {
                     $spacing->setAttributeNS(self::WORD, 'w:'.$name, $value);
                 }
-                $part->documentElement->insertBefore($anchorParagraph, $part->documentElement->firstChild);
+                if ($part->documentElement->localName === 'document') {
+                    $body = $xpath->query('/w:document/w:body')->item(0);
+                    $body?->insertBefore($anchorParagraph, $body->firstChild);
+                } else {
+                    $part->documentElement->insertBefore($anchorParagraph, $part->documentElement->firstChild);
+                }
             }
         }
         $anchorParagraph->appendChild($imageMarkup);

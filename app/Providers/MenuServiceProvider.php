@@ -25,6 +25,10 @@ class MenuServiceProvider extends ServiceProvider
     $verticalMenuJson = file_get_contents(base_path('resources/menu/verticalMenu.json'));
     $verticalMenuData = json_decode($verticalMenuJson);
 
+    if (! is_object($verticalMenuData) || ! isset($verticalMenuData->menu) || ! is_array($verticalMenuData->menu)) {
+      throw new \UnexpectedValueException('The vertical menu configuration is invalid: '.json_last_error_msg());
+    }
+
     // Share all menuData to all the views
     $this->app->make('view')->share('menuData', [$verticalMenuData]);
   }

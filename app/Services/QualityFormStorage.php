@@ -56,19 +56,6 @@ class QualityFormStorage
         return $this->rememberTemporary($id, $path);
     }
 
-    public function openPreviewPdf(string $id, ?string $range): Response
-    {
-        abort_unless($this->driveId('drive:'.$id) !== null, 404);
-        $client = $this->client()->accept('application/pdf')->withOptions(['stream' => true]);
-        if ($range !== null && preg_match('/^bytes=(?:\d+-\d*|-\d+)$/D', $range)) {
-            $client->withHeaders(['Range' => $range]);
-        }
-
-        return $client->get('https://www.googleapis.com/drive/v3/files/'.$id, [
-            'alt' => 'media', 'supportsAllDrives' => 'true',
-        ]);
-    }
-
     public function releasePreviewSource(string $location): void
     {
         $id = $this->driveId($location);

@@ -19,18 +19,18 @@ class QualityFormTemplate extends Model
 
     public static function effectiveSettings(?self $shared, ?self $file, int $documentId): ?array
     {
-        $sharedSettings = $shared?->applies_to_files ? $shared->settings : [];
+        $sharedSettings = $shared?->applies_to_files
+            ? array_intersect_key($shared->settings ?? [], ['header' => true, 'footer' => true, 'document_fields' => true])
+            : [];
         foreach (['header', 'footer'] as $part) {
             if (isset($sharedSettings[$part])) {
                 $sharedSettings[$part]['existing_content_only'] = true;
             }
         }
-        $settings = array_replace(
-            $sharedSettings,
-            array_intersect_key($file?->settings ?? [], ['header' => true, 'footer' => true])
-        );
+        $fileSettings = array_intersect_key($file?->settings ?? [], ['header' => true, 'footer' => true]);
+        $settings = array_replace($sharedSettings, $fileSettings);
         $fields = array_replace(
-            $settings['document_fields'][$documentId] ?? [],
+            $sharedSettings['document_fields'][$documentId] ?? [],
             $file?->settings['document_fields'][$documentId] ?? []
         );
         unset($settings['document_fields']);

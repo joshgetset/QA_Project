@@ -48,9 +48,85 @@
   overflow-wrap: anywhere;
 }
 
+.quality-form-design-content .quality-form-preview-logo-cell {
+  position: relative;
+  vertical-align: middle;
+}
+
+.quality-form-design-content .quality-form-preview-logo {
+  position: absolute;
+  inset-inline-start: 50%;
+  inset-block-start: 50%;
+  z-index: 1;
+  margin-block: 0;
+  transform: translate(-50%, -50%);
+}
+
 .quality-form-design-content td img {
   max-width: 100%;
   height: auto;
+}
+
+.quality-form-design-content .quality-form-document-body-header,
+.quality-form-design-content .quality-form-document-body-footer {
+  width: 100%;
+  table-layout: fixed;
+  margin-block: 0.25rem 0.75rem;
+  color: #101a48;
+  border-color: #d8dbe5;
+}
+
+.quality-form-design-content .quality-form-document-body-header td,
+.quality-form-design-content .quality-form-document-body-footer td {
+  padding: 0.65rem 0.8rem;
+  vertical-align: middle;
+  border-color: #d8dbe5;
+}
+
+.quality-form-design-content .quality-form-document-body-letterhead {
+  text-align: center;
+}
+
+.quality-form-design-content .quality-form-document-body-letterhead img {
+  display: block;
+  width: 100% !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  height: auto;
+  margin-inline: auto;
+}
+
+.quality-form-design-content .quality-form-document-body-heading {
+  text-align: center;
+}
+
+.quality-form-design-content .quality-form-document-body-heading p {
+  margin-block: 0.2rem;
+}
+
+.quality-form-design-content .quality-form-document-body-heading p:first-child {
+  font-weight: 700;
+}
+
+.quality-form-design-content .quality-form-document-body-fields {
+  width: 58%;
+}
+
+.quality-form-design-content .quality-form-document-body-artwork {
+  text-align: center;
+}
+
+.quality-form-design-content .quality-form-document-body-artwork img {
+  display: inline-block;
+  width: auto !important;
+  max-width: 100% !important;
+  max-height: 5.5rem !important;
+  vertical-align: middle;
+}
+
+.quality-form-design-content .quality-form-document-body-copy {
+  font-weight: 700;
+  text-align: center;
 }
 
 .quality-form-footer-field {
@@ -96,6 +172,13 @@
   outline-offset: 3px;
 }
 
+.quality-form-design-image.is-selected {
+  z-index: 5;
+  outline: 2px dashed #101a48 !important;
+  outline-offset: 2px;
+  box-shadow: none !important;
+}
+
 .quality-form-embedded-image {
   cursor: grab;
   touch-action: none;
@@ -132,10 +215,6 @@
   inline-size: 100%;
   block-size: min(68dvh, 48rem);
   border: 0;
-}
-
-[data-preview-layout-controls][hidden] {
-  display: none;
 }
 
 .quality-forms-import-dialog {

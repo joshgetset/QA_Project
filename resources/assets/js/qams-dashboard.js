@@ -7,68 +7,17 @@ if (dashboard) {
   const alert = dashboard.querySelector('[data-refresh-alert]');
   const checkedAt = dashboard.querySelector('[data-dashboard-checked-at]');
   const endpoint = dashboard.dataset.systemsUrl;
-  const categoryButtons = [...dashboard.querySelectorAll('[data-category-filter]')];
-  const systemSections = [...dashboard.querySelectorAll('[data-category-section]')].map(section => {
-    const grid = section.querySelector('[data-system-grid]');
-    return { section, grid, columns: [...grid.querySelectorAll('[data-system-column]')] };
-  });
-  const sortControl = dashboard.querySelector('[data-system-sort]');
+  const backToTop = dashboard.querySelector('[data-back-to-top]');
+  const filterControls = [...dashboard.querySelectorAll('[data-dashboard-filter]')];
+  const hasScopedFilters = () => filterControls.some(control => control.value !== '');
+  const filteredSystemKeys = new Set(['system-17', 'human-resources', 'system-13', 'research-management', 'sustainability-planning']);
+  const numberFormat = new Intl.NumberFormat();
   let isRefreshing = false;
-  let activeCategory = 'all';
 
   const formattedTime = value => {
     const date = new Date(value);
 
     return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString();
-  };
-
-  const renderMetrics = (container, metrics) => {
-    if (!metrics.length) {
-      container.replaceChildren();
-      const empty = document.createElement('p');
-      empty.className = 'qams-empty-metrics mb-0';
-      empty.textContent = 'No data is currently available.';
-      container.append(empty);
-      return;
-    }
-
-    container.querySelector('.qams-empty-metrics')?.remove();
-
-    metrics.forEach((metric, index) => {
-      const existing = container.querySelectorAll('.qams-metric')[index];
-
-      if (existing) {
-        animateNumber(existing.querySelector('.qams-metric-value'), metric.value);
-        existing.querySelector('.qams-metric-label').textContent = metric.label;
-        return;
-      }
-
-      const item = document.createElement('div');
-      const label = document.createElement('span');
-      const value = document.createElement('strong');
-
-      item.className = 'qams-metric';
-      label.className = 'qams-metric-label';
-      value.className = 'qams-metric-value';
-      animateNumber(value, metric.value);
-      label.textContent = metric.label;
-      item.append(value, label);
-      container.append(item);
-    });
-
-    [...container.querySelectorAll('.qams-metric')].slice(metrics.length).forEach(item => item.remove());
-  };
-
-  const updateSystemStatus = (card, source, sourceLabel) => {
-    const status = card.querySelector('.qams-system-status');
-    const validSources = ['live', 'cached', 'demo', 'unavailable'];
-    const currentSource = validSources.includes(source) ? source : 'unavailable';
-
-    card.dataset.source = currentSource;
-    status.classList.remove('qams-status-live', 'qams-status-cached', 'qams-status-demo', 'qams-status-unavailable');
-    status.classList.add(`qams-status-${currentSource}`);
-    status.title = sourceLabel;
-    status.setAttribute('aria-label', sourceLabel);
   };
 
   const updateSummary = systems => {
@@ -81,6 +30,7 @@ if (dashboard) {
     if (unavailableSummary) unavailableSummary.hidden = unavailableCount === 0;
 
     systems.forEach(system => {
+      if (hasScopedFilters() && filteredSystemKeys.has(system.key)) return;
       const summaryValue = dashboard.querySelector(`[data-summary-value-for="${CSS.escape(system.key)}"]`);
       if (!summaryValue) return;
 
@@ -97,39 +47,6 @@ if (dashboard) {
       const link = summaryValue.closest('a');
       if (link) link.title = system.source_label;
     });
-  };
-
-  const filterByCategory = () => {
-    systemSections.forEach(({ section, columns }) => {
-      const matchesCategory = activeCategory === 'all' || section.dataset.categorySection === activeCategory;
-      section.hidden = !matchesCategory || columns.length === 0;
-    });
-  };
-
-  const sortSystems = () => {
-    systemSections.forEach(({ grid, columns }) => {
-      const orderedColumns = [...columns];
-      if (sortControl.value === 'name') {
-        orderedColumns.sort((first, second) => first.querySelector('[data-system-card]').dataset.systemName
-          .localeCompare(second.querySelector('[data-system-card]').dataset.systemName));
-      }
-
-      grid.append(...orderedColumns);
-    });
-  };
-
-  const renderSystems = systems => {
-    systems.forEach(system => {
-      const card = dashboard.querySelector(`[data-system-card="${CSS.escape(system.key)}"]`);
-
-      if (!card) return;
-
-      const metrics = Array.isArray(system.metrics) ? system.metrics.slice(0, 1) : [];
-      renderMetrics(card.querySelector('[data-system-metrics]'), metrics);
-      updateSystemStatus(card, system.source, system.source_label);
-    });
-
-    updateSummary(systems);
   };
 
   const refreshSystems = async () => {
@@ -154,9 +71,9 @@ if (dashboard) {
       const universityPersonnel = Number.isInteger(result.university_personnel)
         ? new Intl.NumberFormat().format(result.university_personnel)
         : null;
-      renderSystems(result.systems);
+      updateSummary(result.systems);
       const personnel = dashboard.querySelector('[data-university-personnel]');
-      if (personnel) {
+      if (personnel && !hasScopedFilters()) {
         animateNumber(personnel, universityPersonnel ?? '—');
         const link = personnel.closest('a');
         if (link) link.title = universityPersonnel === null ? 'Unavailable' : 'Warehouse snapshot';
@@ -173,38 +90,48 @@ if (dashboard) {
     }
   };
 
-  categoryButtons.forEach(button => {
-    button.addEventListener('click', () => {
-      activeCategory = button.dataset.categoryFilter;
+  dashboard.addEventListener('qams:filtered-metric', event => {
+    const { key, value } = event.detail || {};
+    const target = key === 'human-resources'
+      ? dashboard.querySelector('[data-university-personnel]')
+      : dashboard.querySelector(`[data-summary-value-for="${CSS.escape(key || '')}"]`);
+    if (!target) return;
 
-      categoryButtons.forEach(filter => {
-        const selected = filter === button;
-        filter.classList.toggle('active', selected);
-        filter.setAttribute('aria-pressed', String(selected));
-      });
-
-      filterByCategory();
-    });
+    const numericValue = value === null || value === '' ? null : Number(value);
+    const displayValue = numericValue === null || !Number.isFinite(numericValue)
+      ? (value === null || value === '' ? '—' : String(value))
+      : numberFormat.format(numericValue);
+    animateNumber(target, displayValue);
   });
 
-  dashboard.querySelectorAll('[data-view-mode]').forEach(button => {
-    button.addEventListener('click', () => {
-      const isList = button.dataset.viewMode === 'list';
-
-      systemSections.forEach(({ grid }) => grid.classList.toggle('qams-list-view', isList));
-      dashboard.querySelectorAll('[data-view-mode]').forEach(viewButton => {
-        const selected = viewButton === button;
-
-        viewButton.classList.toggle('btn-primary', selected);
-        viewButton.classList.toggle('btn-outline-secondary', !selected);
-        viewButton.setAttribute('aria-pressed', String(selected));
+  filterControls.forEach(control => control.addEventListener('change', () => {
+    if (hasScopedFilters()) {
+      ['system-17', 'system-13'].forEach(key => {
+        const target = dashboard.querySelector(`[data-summary-value-for="${key}"]`);
+        if (target) animateNumber(target, 'Loading...');
       });
-    });
+      const personnel = dashboard.querySelector('[data-university-personnel]');
+      if (personnel) animateNumber(personnel, 'Loading...');
+      ['research-management', 'sustainability-planning'].forEach(key => {
+        const target = dashboard.querySelector(`[data-summary-value-for="${key}"]`);
+        if (target) animateNumber(target, '—');
+      });
+    } else {
+      refreshSystems();
+    }
+  }));
+
+  const updateBackToTopVisibility = () => {
+    if (backToTop) backToTop.hidden = window.scrollY < 320;
+  };
+  window.addEventListener('scroll', updateBackToTopVisibility, { passive: true });
+  updateBackToTopVisibility();
+  backToTop?.addEventListener('click', event => {
+    event.preventDefault();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   });
 
-  sortControl.addEventListener('change', sortSystems);
   refreshButton.addEventListener('click', refreshSystems);
 
-  const navigationType = performance.getEntriesByType?.('navigation')?.[0]?.type;
-  if (navigationType === 'reload') refreshSystems();
+  refreshSystems();
 }

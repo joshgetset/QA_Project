@@ -1,24 +1,23 @@
 @extends('layouts/contentNavbarLayout')
 
-@section('title', 'Executive Dashboard')
+@section('title', 'University Executive Dashboard')
 
 @section('page-style')
 @vite(['resources/assets/css/custom/dashboard.css'])
 @endsection
 
 @section('page-script')
-@vite(['resources/assets/js/qams-dashboard.js'])
+@vite(['resources/assets/js/qams-dashboard.js', 'resources/assets/js/dashboard-analytics-panels.js'])
 @endsection
 
 @section('content')
 @php
-    $systemCollection = collect($systems);
-    $systemsByKey = $systemCollection->keyBy('key');
+    $systemsByKey = collect($systems)->keyBy('key');
     $prioritySystems = [
         'system-17' => ['label' => 'Students Enrolled', 'caption' => 'CES'],
         'human-resources' => ['label' => 'University personnel', 'caption' => 'HRMIS'],
         'system-13' => ['label' => 'Gender Responsive Proposals', 'caption' => 'SAGA/GAD DB', 'metricLabel' => 'Total Gender Responsive Proposals'],
-        'research-management' => ['label' => 'Active projects', 'caption' => 'RIES'],
+        'research-management' => ['label' => 'Active Research and Extension Projects', 'caption' => 'RIES'],
     ];
     $priorityMetrics = [];
     foreach ($prioritySystems as $key => $definition) {
@@ -34,31 +33,41 @@
             'label' => $definition['label'],
             'metricLabel' => $definition['metricLabel'] ?? null,
             'caption' => $definition['caption'],
-            'value' => $key === 'human-resources'
-                ? ($universityPersonnel === null ? null : number_format($universityPersonnel))
-                : ($metric['value'] ?? null),
+            'value' => $key === 'human-resources' ? null : ($metric['value'] ?? null),
             'icon' => $system['icon'] ?? 'ri ri-bar-chart-line',
             'url' => $system ? route('qams.system', ['system' => \Illuminate\Support\Str::slug($system['name'])]) : null,
-            'sourceLabel' => $key === 'human-resources'
-                ? ($universityPersonnel === null ? 'Unavailable' : 'Warehouse snapshot')
-                : ($system['source_label'] ?? 'Unavailable'),
+            'sourceLabel' => $key === 'human-resources' ? 'Loading warehouse snapshot' : ($system['source_label'] ?? 'Unavailable'),
         ];
     }
+    $sustainability = $systemsByKey->get('sustainability-planning');
+    $energyMetric = collect($sustainability['metrics'] ?? [])->first(
+        fn ($metric) => strcasecmp(trim($metric['label'] ?? ''), 'Total Energy Consumption') === 0
+    );
     $overviewMetrics = [
-        ['label' => 'Systems Monitored', 'value' => count($systems), 'caption' => 'University-wide', 'icon' => 'ri ri-layout-grid-line', 'primary' => true],
-        ['label' => 'Total Energy Consumption', 'value' => null, 'caption' => 'No data available', 'icon' => 'ri ri-lightbulb-flash-line'],
-        ['label' => 'Campuses', 'value' => count(config('ces.campuses', [])), 'caption' => 'Configured in CES', 'icon' => 'ri ri-school-line'],
+        [
+            'key' => 'welcome', 'label' => 'Hello,', 'value' => auth()->user()->name,
+            'caption' => 'Manage system dashboards and review analytics.', 'icon' => 'ri ri-user-smile-line', 'primary' => true,
+        ],
+        [
+            'key' => 'sustainability-planning', 'label' => 'University Energy Consumption',
+            'metricLabel' => 'Total Energy Consumption', 'value' => $energyMetric['value'] ?? null,
+            'caption' => $energyMetric ? 'Sustainability (Planning)' : 'No data available',
+            'icon' => 'ri ri-lightbulb-flash-line',
+            'url' => $sustainability ? route('qams.system', ['system' => \Illuminate\Support\Str::slug($sustainability['name'])]) : null,
+            'sourceLabel' => $sustainability['source_label'] ?? 'Unavailable',
+        ],
     ];
 @endphp
 <main
+    id="dashboard-top"
     class="qams-dashboard"
     data-qams-dashboard
     data-systems-url="{{ route('qams.systems') }}"
 >
     <header class="qams-dashboard-header">
         <div>
-            <h4 class="mb-1 text-primary">Executive Dashboard</h4>
-            <p class="mb-0 text-body-secondary">Monitor connected university services in one place.</p>
+            <h4 class="mb-1 text-primary">University Executive Dashboard</h4>
+            <p class="mb-0 text-body-secondary">Hover over or select a card to explore detailed analytics for its category.</p>
         </div>
         <div class="qams-dashboard-controls">
             <span class="small text-body-secondary" data-dashboard-checked-at data-checked-at="{{ now()->toIso8601String() }}">
@@ -71,28 +80,76 @@
         </div>
     </header>
 
-    <div class="alert alert-warning qams-refresh-alert" role="status" aria-live="polite" data-refresh-alert hidden></div>
+    <section class="qams-dashboard-filters row g-3 mt-3" aria-label="Filters for system analytics" data-dashboard-filters>
+        <div class="col-12 col-md-6">
+            <label class="form-label qams-ces-filter-label" for="dashboard-campus">
+                <i class="icon-base ri ri-building-2-line me-1" aria-hidden="true"></i>Campus
+            </label>
+            <select class="form-select qams-ces-filter-select" id="dashboard-campus" data-dashboard-filter="campus">
+                <option value="">All Campuses</option>
+                @foreach (config('ces.campuses', []) as $campusKey => $campus)
+                    <option value="{{ $campusKey }}" @selected(request('campus') === $campusKey)>{{ $campus['name'] }}</option>
+                @endforeach
+            </select>
+        </div>
+        <div class="col-12 col-md-6">
+            <label class="form-label qams-ces-filter-label" for="dashboard-year">
+                <i class="icon-base ri ri-calendar-2-line me-1" aria-hidden="true"></i>Year
+            </label>
+            <select class="form-select qams-ces-filter-select" id="dashboard-year" data-dashboard-filter="year">
+                <option value="" @selected(!request('year'))>Latest Available Year</option>
+                @if (request('year'))
+                    <option value="{{ request('year') }}" selected>{{ request('year') }}</option>
+                @endif
+            </select>
+        </div>
+    </section>
+
+    <div class="alert alert-warning qams-refresh-alert mt-3" role="status" aria-live="polite" data-refresh-alert hidden></div>
 
     <section class="qams-summary-cards" aria-label="University system metrics">
         @foreach ([$overviewMetrics, $priorityMetrics] as $metricRow)
-            <div @class(['row row-cols-1 row-cols-sm-2 g-3', 'row-cols-md-3' => $loop->first, 'row-cols-xl-4 mt-0' => $loop->last])>
+            <div @class(['row g-3', 'qams-summary-metric-row mt-0' => $loop->last])>
                 @foreach ($metricRow as $metric)
-                    <div class="col">
+                    <div @class([
+                        'col-12 col-md-6 col-xl-9' => $loop->parent->first && ($metric['key'] ?? null) === 'welcome',
+                        'col-12 col-md-6 col-xl-3' => $loop->parent->first && ($metric['key'] ?? null) !== 'welcome',
+                        'col-12 col-sm-6 col-xl-3' => $loop->parent->last,
+                    ])>
                         @if ($metric['url'] ?? null)
                             <a class="qams-system-card-link" href="{{ $metric['url'] }}" title="{{ $metric['sourceLabel'] }}">
                         @endif
-                        <article @class(['card qams-summary-card h-100', 'qams-summary-primary' => $metric['primary'] ?? false])>
+                        <article @class(['card qams-summary-card h-100', 'qams-summary-primary' => $metric['primary'] ?? false, 'qams-summary-greeting' => ($metric['key'] ?? null) === 'welcome'])>
+                            @if (($metric['key'] ?? null) === 'welcome')
+                                <img class="qams-greeting-overlay" src="{{ asset('assets/img/custom/whiteStripe.png') }}" alt="" aria-hidden="true" />
+                                <div class="qams-greeting-figure" aria-hidden="true">
+                                    <img class="qams-greeting-person" src="{{ asset('assets/img/custom/tikarol.png') }}" alt="" />
+                                </div>
+                            @endif
                             <div class="card-body">
-                                <span class="qams-summary-icon" aria-hidden="true"><i class="icon-base {{ $metric['icon'] }}"></i></span>
-                                <span class="qams-summary-label">{{ $metric['label'] }}</span>
-                                @if (($metric['key'] ?? null) === 'human-resources')
-                                    <strong class="qams-summary-value" data-university-personnel>{{ $metric['value'] ?? '—' }}</strong>
-                                @elseif (isset($metric['key']))
-                                    <strong class="qams-summary-value" @if ($metric['metricLabel']) data-summary-metric-label="{{ $metric['metricLabel'] }}" @endif data-summary-value-for="{{ $metric['key'] }}">{{ $metric['value'] ?? '—' }}</strong>
+                                @unless (($metric['key'] ?? null) === 'welcome')
+                                    <span class="qams-summary-icon" aria-hidden="true"><i class="icon-base {{ $metric['icon'] }}"></i></span>
+                                @endunless
+                                @if (($metric['key'] ?? null) === 'welcome')
+                                    <div class="qams-greeting-line">
+                                        <span class="qams-greeting-hello">Hello,</span>
+                                        <strong class="qams-greeting-name">{{ $metric['value'] }}</strong>
+                                    </div>
                                 @else
-                                    <strong class="qams-summary-value">{{ $metric['value'] ?? '—' }}</strong>
+                                    <span class="qams-summary-label">{{ $metric['label'] }}</span>
                                 @endif
-                                <span class="qams-summary-caption">{{ $metric['caption'] }}</span>
+                                @if (($metric['key'] ?? null) === 'human-resources')
+                                    <strong class="qams-summary-value" data-university-personnel>Loading...</strong>
+                                @elseif (isset($metric['key']))
+                                    @unless (($metric['key'] ?? null) === 'welcome')
+                                        <strong class="qams-summary-value" @if ($metric['metricLabel']) data-summary-metric-label="{{ $metric['metricLabel'] }}" @endif data-summary-value-for="{{ $metric['key'] }}">{{ $metric['value'] ?? '-' }}</strong>
+                                    @endunless
+                                @elseif (($metric['key'] ?? null) !== 'welcome')
+                                    <strong class="qams-summary-value">{{ $metric['value'] ?? '-' }}</strong>
+                                @endif
+                                @unless ($loop->parent->last)
+                                    <span class="qams-summary-caption">{{ $metric['caption'] }}</span>
+                                @endunless
                             </div>
                         </article>
                         @if ($metric['url'] ?? null)
@@ -104,98 +161,21 @@
         @endforeach
     </section>
 
-    <nav class="qams-dashboard-toolbar" aria-label="Filter systems">
-        <div class="qams-category-filters" role="group" aria-label="System categories">
-            <button type="button" class="btn qams-category-filter active" data-category-filter="all" aria-pressed="true">
-                All Systems
-            </button>
-            @foreach ($categories as $categoryKey => $category)
-                <button type="button" class="btn qams-category-filter" data-category-filter="{{ $categoryKey }}" aria-pressed="false">
-                    {{ $category['name'] }}
-                </button>
-            @endforeach
-        </div>
-        <div class="qams-view-controls">
-            <div class="btn-group qams-view-switch" role="group" aria-label="System card layout">
-                <button type="button" class="btn btn-primary" data-view-mode="grid" aria-label="Grid view" aria-pressed="true">
-                    <i class="icon-base ri ri-grid-line"></i>
-                </button>
-                <button type="button" class="btn btn-outline-secondary" data-view-mode="list" aria-label="List view" aria-pressed="false">
-                    <i class="icon-base ri ri-list-check-2"></i>
-                </button>
+    @foreach ([
+        'system-17' => 'Student Enrollment and Academic Profile',
+        'human-resources' => 'HRMIS Workforce Analytics',
+        'system-13' => 'GAD Analytics',
+        'research-management' => 'RIES Analytics',
+        'sustainability-planning' => 'Sustainability (Planning)',
+    ] as $systemKey => $analyticsTitle)
+        <section class="qams-analytics-section" aria-label="{{ $analyticsTitle }}">
+            <h5 class="qams-ces-section-title mb-3">{{ $analyticsTitle }}</h5>
+            <div class="qams-dashboard-analytics-panel" data-analytics-panel="{{ $systemKey }}" data-panel-url="{{ route('dashboard.analytics-panel', ['system' => $systemKey]) }}" aria-live="polite" aria-busy="true">
+                <p class="text-body-secondary">Loading analytics...</p>
             </div>
-            <label class="qams-sort-control">
-                <i class="icon-base ri ri-arrow-up-down-line" aria-hidden="true"></i>
-                <span class="visually-hidden">Sort systems</span>
-                <select class="form-select form-select-sm" data-system-sort aria-label="Sort systems">
-                    <option value="default">Default order</option>
-                    <option value="name">Name A–Z</option>
-                </select>
-            </label>
-        </div>
-    </nav>
-
-    <div class="qams-system-sections">
-        @foreach ($categories as $categoryKey => $category)
-            @php
-                $sectionSystems = $systemCollection->whereIn('key', array_diff($category['systems'], array_keys($prioritySystems)));
-            @endphp
-            @continue($sectionSystems->isEmpty())
-            <section class="qams-system-section" data-category-section="{{ $categoryKey }}">
-                <h5 class="qams-section-heading">
-                    <span class="qams-category-dot qams-accent-{{ $categoryKey }}"></span>
-                    <span>{{ $category['name'] }}</span>
-                    <span class="qams-section-count">({{ $sectionSystems->count() }})</span>
-                    <span class="qams-section-rule"></span>
-                </h5>
-                <div class="row row-cols-1 row-cols-md-2 row-cols-xl-4 g-3 qams-system-grid" data-system-grid>
-                    @foreach ($sectionSystems as $system)
-                        <div class="col qams-system-column" data-system-column>
-                            <a
-                                class="qams-system-card-link"
-                                href="{{ route('qams.system', ['system' => \Illuminate\Support\Str::slug($system['name'])]) }}"
-                                data-system-card="{{ $system['key'] }}"
-                                data-system-name="{{ $system['name'] }}"
-                                data-source="{{ $system['source'] }}"
-                                aria-label="View {{ $system['name'] }} total metrics"
-                            >
-                                <article class="card qams-system-card qams-accent-border-{{ $categoryKey }} h-100">
-                                    <div class="card-body">
-                                        <div class="qams-system-heading">
-                                            <div class="qams-system-icon qams-accent-icon-{{ $categoryKey }}" aria-hidden="true">
-                                                <i class="icon-base {{ $system['icon'] }}"></i>
-                                            </div>
-                                            <div class="qams-system-title">
-                                                <span class="qams-system-short-name qams-accent-text-{{ $categoryKey }}">{{ $shortNames[$system['key']] ?? '' }}</span>
-                                                <h6 class="card-title qams-system-name mb-0">{{ $system['name'] }}</h6>
-                                            </div>
-                                            <span class="qams-system-status qams-status-{{ $system['source'] }}" title="{{ $system['source_label'] }}" aria-label="{{ $system['source_label'] }}"></span>
-                                        </div>
-                                        <div class="qams-metrics" data-system-metrics>
-                                            @forelse (array_slice($system['metrics'], 0, 1) as $metric)
-                                                <div class="qams-metric">
-                                                    <strong class="qams-metric-value">{{ $metric['value'] }}</strong>
-                                                    <span class="qams-metric-label">{{ $metric['label'] }}</span>
-                                                </div>
-                                            @empty
-                                                <p class="qams-empty-metrics mb-0">
-                                                    No data is currently available.
-                                                </p>
-                                            @endforelse
-                                        </div>
-                                        <div class="qams-system-decoration qams-accent-text-{{ $categoryKey }}" aria-hidden="true"></div>
-                                    </div>
-                                </article>
-                            </a>
-                        </div>
-                    @endforeach
-                </div>
-            </section>
-        @endforeach
-    </div>
-
-    <p class="qams-dashboard-note small text-body-secondary mb-0 mt-4">
-        Sample values are illustrative placeholders. Configure the university's actual systems and APIs to display live data.
-    </p>
-</main>
-@endsection
+        </section>
+    @endforeach
+    <a class="qams-back-to-top" href="#dashboard-top" data-back-to-top aria-label="Back to top" title="Back to top" hidden>
+        <i class="icon-base ri ri-arrow-up-line" aria-hidden="true"></i>
+    </a>
+</main>@endsection

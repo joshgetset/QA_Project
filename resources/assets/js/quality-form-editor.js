@@ -32,6 +32,25 @@ const search = document.querySelector('#quality-forms-search');
 const results = document.querySelector('#quality-forms-results');
 const feedback = document.querySelector('#quality-forms-search-feedback');
 const wordDownloadFeedback = document.querySelector('#quality-forms-word-download-feedback');
+const updateDownloadCountDisplay = row => {
+  if (!row) return;
+  const fileCount = (Number.parseInt(row.dataset.previewDownloads || '0', 10) || 0) + 1;
+  row.dataset.previewDownloads = String(fileCount);
+
+  const total = document.querySelector('[data-quality-forms-download-count]');
+  if (total) {
+    const currentTotal = Number.parseInt(total.textContent.replace(/\D/g, ''), 10) || 0;
+    total.textContent = new Intl.NumberFormat().format(currentTotal + 1);
+  }
+};
+
+if (results) {
+  results.addEventListener('click', event => {
+    const link = event.target.closest('[data-form-download]');
+    if (!link) return;
+    updateDownloadCountDisplay(link.closest('[data-form-preview-row]'));
+  });
+}
 
 if (results && wordDownloadFeedback) {
   let exporting = false;
@@ -56,6 +75,7 @@ if (results && wordDownloadFeedback) {
       link.href = downloadUrl;
       link.download = row.dataset.previewName.replace(/\.pdf$/i, '.docx');
       link.click();
+      updateDownloadCountDisplay(row);
       setTimeout(() => URL.revokeObjectURL(downloadUrl), 1000);
       wordDownloadFeedback.hidden = true;
     } catch (error) {
@@ -186,7 +206,49 @@ const normalizeInlineDrawings = row => {
   }
 };
 
-const wordPreview = async (blob, { fitWidth = false, branding = false, honorTypography = false, title = '' } = {}) => {
+const addUploadedImagesMissingFromPreview = async (rendered, form) => {
+  if (!form) return;
+  for (const editor of form.querySelectorAll('[data-quality-image-editor]')) {
+    const part = editor.dataset.qualityImageEditor;
+    const file = editor.querySelector('[data-image-input]')?.files?.[0];
+    const removed = editor.querySelector('[data-image-removed]')?.value === '1';
+    if (!['header', 'footer'].includes(part)) continue;
+    const dataUrl = file
+      ? await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(file);
+      })
+      : editor.dataset.previewImage;
+    if (!dataUrl) continue;
+    const imageData = String(dataUrl).split(',')[1];
+    const matches = [...rendered.querySelectorAll('img')].filter(image => image.src.includes(imageData));
+    if (removed) {
+      matches.forEach(image => image.remove());
+      continue;
+    }
+    const section = rendered.querySelector(`section.qams-docx > ${part}`);
+    if (!section) continue;
+    let image = matches[0];
+    const bitmap = await createImageBitmap(file ?? await (await fetch(dataUrl)).blob());
+    const x = Number(editor.querySelector('[data-image-x]')?.value ?? 50);
+    const y = Number(editor.querySelector('[data-image-y]')?.value ?? 0);
+    const scale = Number(editor.querySelector('[data-image-scale]')?.value ?? 100) / 100;
+    const aspect = bitmap.width / bitmap.height;
+    const width = Math.min(1.65, 0.65 * aspect) * 96 * scale;
+    image ??= rendered.createElement('img');
+    image.src = dataUrl;
+    image.alt = 'Uploaded image';
+    image.classList.add('qams-uploaded-branding-preview');
+    image.style.cssText = `position:absolute;z-index:10;width:${width}px;height:${width / aspect}px;max-width:none;object-fit:contain;left:${x}%;top:${y}%;transform:translate(-${x}%,-${y}%);`;
+    section.style.position = 'relative';
+    section.append(image);
+    bitmap.close();
+  }
+};
+
+const wordPreview = async (blob, { fitWidth = false, branding = false, honorTypography = false, title = '', form = null } = {}) => {
   const { renderAsync } = await import('docx-preview');
   const rendered = document.implementation.createHTMLDocument();
   const { data, boxes } = await preparePreviewBoxes(blob, { deduplicatePageBreaks: true });
@@ -199,6 +261,11 @@ const wordPreview = async (blob, { fitWidth = false, branding = false, honorTypo
     ignoreLastRenderedPageBreak: false
   });
   renderPreviewBoxes(rendered, boxes);
+  try {
+    await addUploadedImagesMissingFromPreview(rendered, form);
+  } catch {
+    // The DOCX preview remains usable if the browser cannot decode a local upload.
+  }
 
   const footers = [...rendered.querySelectorAll('section.qams-docx > footer')];
   footers.forEach(alignFooter);
@@ -402,9 +469,15 @@ const initializeImageEditor = editor => {
     control.style.width = `${Math.min(1.65, 0.65 * aspect) / 6.5 * Number(imageScale.value)}%`;
     imageScaleValue.textContent = `${imageScale.value}%`;
     control.classList.remove('d-none');
+    control.classList.add('is-selected');
     remove.classList.remove('d-none');
     imageSizeControls.hidden = false;
     move(Number(x.value), Number(y.value));
+    if (image.dataset.selectAfterLoad === 'true') {
+      image.dataset.selectAfterLoad = 'false';
+      control.classList.add('is-selected');
+      control.focus({ preventScroll: true });
+    }
   };
 
   const clear = () => {
@@ -416,6 +489,7 @@ const initializeImageEditor = editor => {
     objectUrl = null;
     removed.value = '1';
     control.classList.add('d-none');
+    control.classList.remove('is-selected');
     remove.classList.add('d-none');
     imageSizeControls.hidden = true;
     input.focus({ preventScroll: true });
@@ -439,7 +513,14 @@ const initializeImageEditor = editor => {
     if (objectUrl) URL.revokeObjectURL(objectUrl);
     objectUrl = URL.createObjectURL(file);
     removed.value = '0';
+    image.dataset.selectAfterLoad = 'true';
+    control.classList.add('is-selected');
     image.src = objectUrl;
+  });
+  control.addEventListener('focus', () => control.classList.add('is-selected'));
+  editor.addEventListener('pointerdown', event => {
+    if (event.target.closest('[data-positioned-image], [data-image-size-controls]')) return;
+    control.classList.remove('is-selected');
   });
   remove.addEventListener('click', clear);
 
@@ -468,8 +549,11 @@ const initializeImageEditor = editor => {
     selected = logo;
     selected?.classList.add('is-selected');
     embeddedControls.hidden = !selected;
+    imageSizeControls.hidden = Boolean(selected) || !image.naturalWidth || removed.value === '1';
+    control.classList.toggle('is-selected', !selected && image.naturalWidth > 0 && removed.value !== '1');
     if (selected) {
-      embeddedScale.value = edits[selected.dataset.embeddedImage]?.scale ?? 100;
+      const edit = edits[selected.dataset.embeddedImage];
+      embeddedScale.value = edit?.positioned ? edit.scale ?? 100 : 100;
       embeddedScaleValue.textContent = `${embeddedScale.value}%`;
     }
   };
@@ -517,13 +601,14 @@ const initializeImageEditor = editor => {
     const scaleLogo = scale => {
       const placeholder = placeholders.get(logo);
       if (!placeholder) return;
-      logo.style.width = `${placeholder.getBoundingClientRect().width / stage.clientWidth * scale}%`;
-      logo.style.height = 'auto';
-      logo.style.maxHeight = '100%';
+      const original = placeholder.getBoundingClientRect();
+      logo.style.width = `${original.width * scale / 100}px`;
+      logo.style.height = `${original.height * scale / 100}px`;
+      logo.style.maxHeight = 'none';
     };
-    const position = () => {
-      select(logo);
-      if (logo.classList.contains('is-positioned') && edits[key]) {
+    const position = (selectImage = true) => {
+      if (selectImage) select(logo);
+      if (logo.classList.contains('is-positioned') && edits[key]?.positioned) {
         return { x: Number(edits[key].x), y: Number(edits[key].y) };
       }
       const original = logo.getBoundingClientRect();
@@ -546,14 +631,26 @@ const initializeImageEditor = editor => {
         logo.style.width = `${(original.width / stage.clientWidth) * 100}%`;
         if (focused) logo.focus({ preventScroll: true });
       }
-      const left = (original.left - bounds.left - stage.clientLeft) / Math.max(1, stage.clientWidth - logo.offsetWidth) * 100;
-      const top = (original.top - bounds.top - stage.clientTop) / Math.max(1, stage.clientHeight - logo.offsetHeight) * 100;
+      // place() uses translate(-x%, -y%) to map the percentage onto the
+      // available space (stage size minus image size). Convert the original
+      // in-stage pixel position to a stage percentage before applying it.
+      const left = (original.left - bounds.left - stage.clientLeft)
+        / Math.max(1, stage.clientWidth - logo.offsetWidth) * 100;
+      const top = (original.top - bounds.top - stage.clientTop)
+        / Math.max(1, stage.clientHeight - logo.offsetHeight) * 100;
       return place(logo, left, top);
     };
-    const moveLogo = (left, top, scale = Number(edits[key]?.scale ?? 100)) => {
+    const moveLogo = (left, top, scale = Number(edits[key]?.positioned ? edits[key].scale ?? 100 : 100)) => {
       markCustomized();
       scaleLogo(scale);
-      edits[key] = { ...place(logo, left, top), scale };
+      const baseWidth = Number(logo.dataset.wordWidth);
+      const baseHeight = Number(logo.dataset.wordHeight);
+      edits[key] = {
+        ...place(logo, left, top),
+        scale,
+        positioned: true,
+        ...(baseWidth > 0 && baseHeight > 0 ? { base_width: baseWidth, base_height: baseHeight } : {})
+      };
       embeddedField.value = JSON.stringify(edits);
       if (logo === selected) {
         embeddedScale.value = scale;
@@ -567,35 +664,53 @@ const initializeImageEditor = editor => {
     const restore = () => {
       if (edits[key]?.removed) {
         logo.remove();
-      } else if (edits[key]) {
-        position();
+      } else if (edits[key]?.positioned) {
+        const originalPosition = position(false);
+        const baseWidth = Number(logo.dataset.wordWidth);
+        const baseHeight = Number(logo.dataset.wordHeight);
+        if (!(Number(edits[key].base_width) > 0 && Number(edits[key].base_height) > 0)
+          && baseWidth > 0 && baseHeight > 0) {
+          edits[key].base_width = baseWidth;
+          edits[key].base_height = baseHeight;
+          embeddedField.value = JSON.stringify(edits);
+        }
         scaleLogo(Number(edits[key].scale ?? 100));
-        place(logo, edits[key].x, edits[key].y);
+        if (Number.isFinite(Number(edits[key].x)) && Number.isFinite(Number(edits[key].y))) {
+          place(logo, edits[key].x, edits[key].y);
+        } else {
+          place(logo, originalPosition.x, originalPosition.y);
+        }
         select(null);
       }
     };
     if (logo.complete) restore();
     else logo.addEventListener('load', restore, { once: true });
-    logo.addEventListener('focus', () => select(logo));
+    logo.addEventListener('focus', () => {
+      select(logo);
+    });
     bindMovement(logo, stage, position, moveLogo, () => deleteLogo(logo));
   });
 };
 
 const settingsSlot = document.querySelector('#quality-form-settings-slot');
-if (settingsSlot) {
-  const picker = document.querySelector('#quality-form-file-picker');
-  const fileSelect = picker.querySelector('[name="document"]');
-  const scopeInputs = [...document.querySelectorAll('[name="quality-form-scope"]')];
-  const fileHelp = document.querySelector('#quality-form-file-help');
-  const selectHelp = document.querySelector('#quality-form-select-help');
-  const status = document.querySelector('#quality-form-editor-status');
-  const initial = settingsSlot.firstElementChild;
-  const initialMode = initial.querySelector('[data-quality-settings-form]').dataset.qualitySettingsForm;
-  let sharedEditor = initialMode === 'all' ? initial : null;
-  let fileEditor = initialMode === 'file' ? initial : null;
-  let pendingEditor;
-  const documentId = panel => panel?.querySelector('[data-quality-settings-form]').dataset.settingsDocument;
+const qualityFormScopes = [...document.querySelectorAll('[data-quality-form-scope]')];
+const qualityFormPicker = document.querySelector('#quality-form-file-picker');
+const qualityFormSelect = qualityFormPicker?.querySelector('[name="document"]');
+const qualityFormSelectHelp = document.querySelector('#quality-form-select-help');
 
+const setQualityFormMode = mode => {
+  for (const link of qualityFormScopes) {
+    const active = link.dataset.qualityFormScope === mode;
+    link.classList.toggle('btn-primary', active);
+    link.classList.toggle('btn-outline-primary', !active);
+    link.setAttribute('aria-pressed', String(active));
+  }
+  if (qualityFormSelect) {
+    qualityFormSelect.disabled = mode !== 'file' || qualityFormSelect.options.length <= 1;
+  }
+};
+
+if (settingsSlot) {
   for (const eventType of ['pointerdown', 'focusin']) {
     document.addEventListener(eventType, event => {
       for (const editor of settingsSlot.querySelectorAll('[data-quality-image-editor]')) {
@@ -605,85 +720,222 @@ if (settingsSlot) {
   }
   settingsSlot.querySelectorAll('[data-quality-image-editor]').forEach(initializeImageEditor);
 
-  const updateEditor = async () => {
-    pendingEditor?.abort();
-    const request = new AbortController();
-    pendingEditor = request;
-    const fileMode = scopeInputs.find(input => input.checked)?.value === 'file';
-    const id = fileMode ? fileSelect.value : '';
-    picker.hidden = !fileMode;
-    fileHelp.hidden = !id;
-    selectHelp.hidden = Boolean(id);
-    status.hidden = true;
+  const initialForm = settingsSlot.querySelector('[data-quality-settings-form]');
+  let currentMode = initialForm?.dataset.qualitySettingsForm
+    ?? (new URLSearchParams(window.location.search).get('mode') === 'file' ? 'file' : 'all');
+  const editorCache = new Map();
+  const editorKey = (mode, documentId = '') => `${mode}:${mode === 'file' ? documentId : ''}`;
+  const cacheCurrentEditor = () => {
+    const editor = settingsSlot.querySelector('[data-quality-settings-editor]');
+    const form = editor?.querySelector('[data-quality-settings-form]');
+    if (editor && form) editorCache.set(editorKey(form.dataset.qualitySettingsForm, form.dataset.settingsDocument), editor);
+  };
+  cacheCurrentEditor();
+  setQualityFormMode(currentMode);
 
-    const url = new URL(picker.action);
-    if (fileMode) url.searchParams.set('mode', 'file');
-    if (id) url.searchParams.set('document', id);
+  const updateUrl = (mode, documentId = '') => {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('editor');
+    if (mode === 'file') {
+      url.searchParams.set('mode', 'file');
+      if (documentId) url.searchParams.set('document', documentId);
+      else url.searchParams.delete('document');
+    } else {
+      url.searchParams.delete('mode');
+      url.searchParams.delete('document');
+    }
+    window.history.replaceState(window.history.state, '', url);
+  };
 
-    let editor = id ? (documentId(fileEditor) === id ? fileEditor : null) : sharedEditor;
-    settingsSlot.toggleAttribute('aria-busy', !editor);
-    settingsSlot.inert = !editor || (fileMode && !id);
-    try {
-      if (!editor) {
-        status.textContent = 'Loading header and footer settings…';
-        status.hidden = false;
-        const fragmentUrl = new URL(url);
-        if (!id) fragmentUrl.searchParams.delete('mode');
-        fragmentUrl.searchParams.set('editor', '1');
-        const response = await fetch(fragmentUrl, { signal: request.signal });
-        if (!response.ok || response.redirected) throw new Error('Editor unavailable');
-        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (request.signal.aborted) return;
-        editor = page.querySelector('[data-quality-settings-editor]');
-        if (!editor || (id && documentId(editor) !== id)) throw new Error('Editor unavailable');
-
-        if (id) {
-          for (const image of fileEditor?.querySelectorAll('img[src^="blob:"]') ?? []) {
-            URL.revokeObjectURL(image.src);
-          }
-          fileEditor = editor;
-        } else {
-          sharedEditor = editor;
-        }
-      }
-
-      if (settingsSlot.firstElementChild !== editor) {
-        settingsSlot.replaceChildren(editor);
-        editor.querySelectorAll('[data-quality-image-editor]').forEach(initializeImageEditor);
-        dismissBanners(editor);
-      }
-      settingsSlot.inert = fileMode && !id;
-      window.history.replaceState(window.history.state, '', url);
-      status.hidden = true;
-    } catch {
-      if (request.signal.aborted) return;
-      if (id) fileSelect.value = '';
-      fileHelp.hidden = true;
-      selectHelp.hidden = false;
-      status.textContent = 'Could not load these settings. Select the scope or form again to retry.';
-      status.hidden = false;
-    } finally {
-      if (pendingEditor === request) settingsSlot.removeAttribute('aria-busy');
+  const showFilePickerPrompt = () => {
+    settingsSlot.replaceChildren();
+    if (qualityFormSelectHelp) {
+      qualityFormSelectHelp.textContent = qualityFormSelect?.options.length > 1
+        ? 'Select a form to preview and edit its header and footer.'
+        : 'Import a DOCX form to edit its header and footer.';
     }
   };
 
-  scopeInputs.forEach(input => input.addEventListener('change', updateEditor));
-  fileSelect.addEventListener('change', updateEditor);
-  picker.addEventListener('submit', event => {
+  const loadEditor = async (mode, documentId = '', force = false) => {
+    if (mode === 'file' && !documentId) {
+      currentMode = mode;
+      setQualityFormMode(mode);
+      showFilePickerPrompt();
+      updateUrl(mode);
+      return true;
+    }
+
+    const key = editorKey(mode, documentId);
+    let editor = !force ? editorCache.get(key) : null;
+    if (!editor) {
+      const url = new URL(qualityFormPicker?.action ?? window.location.href);
+      url.search = '';
+      url.searchParams.set('mode', mode);
+      if (mode === 'file') url.searchParams.set('document', documentId);
+      url.searchParams.set('editor', '1');
+      settingsSlot.setAttribute('aria-busy', 'true');
+      if (qualityFormSelectHelp) qualityFormSelectHelp.textContent = 'Loading header and footer preview…';
+      try {
+        const response = await fetch(url, { headers: { Accept: 'text/html' } });
+        if (!response.ok || response.redirected) throw new Error('The selected editor could not be loaded.');
+        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+        editor = page.querySelector('[data-quality-settings-editor]');
+        const form = editor?.querySelector('[data-quality-settings-form]');
+        if (!editor || form?.dataset.qualitySettingsForm !== mode
+          || (mode === 'file' && form.dataset.settingsDocument !== String(documentId))) {
+          throw new Error('The selected editor could not be loaded.');
+        }
+        editorCache.set(key, editor);
+      } catch (error) {
+        if (qualityFormSelectHelp) qualityFormSelectHelp.textContent = error.message || 'Could not load the selected form.';
+        settingsSlot.removeAttribute('aria-busy');
+        return false;
+      }
+      settingsSlot.removeAttribute('aria-busy');
+    }
+
+    settingsSlot.replaceChildren(editor);
+    editor.querySelectorAll('[data-quality-image-editor]').forEach(initializeImageEditor);
+    dismissBanners(editor);
+    currentMode = mode;
+    setQualityFormMode(mode);
+    if (qualityFormSelectHelp) qualityFormSelectHelp.textContent = mode === 'file'
+      ? 'Select another form to edit its header and footer.'
+      : 'The first DOCX in the Quality Forms list supplies the preview. Saving Edit All applies your settings across current and future forms.';
+    updateUrl(mode, documentId);
+    return true;
+  };
+
+  qualityFormScopes.forEach(link => link.addEventListener('click', event => {
     event.preventDefault();
-    updateEditor();
+    const mode = link.dataset.qualityFormScope;
+    void loadEditor(mode, mode === 'file' ? qualityFormSelect?.value ?? '' : '');
+  }));
+
+  qualityFormPicker?.addEventListener('submit', event => {
+    event.preventDefault();
+    void loadEditor('file', qualityFormSelect?.value ?? '');
+  });
+  qualityFormSelect?.addEventListener('change', () => {
+    if (qualityFormSelect.value) void loadEditor('file', qualityFormSelect.value);
+  });
+
+  let savingSettings = false;
+  settingsSlot.addEventListener('submit', async event => {
+    const form = event.target.closest('[data-quality-settings-form]');
+    if (!form) return;
+    event.preventDefault();
+    if (savingSettings || !form.reportValidity()) return;
+
+    const mode = form.dataset.qualitySettingsForm;
+    const documentId = form.dataset.settingsDocument ?? '';
+    const confirmation = await Swal.fire({
+      icon: 'question',
+      title: mode === 'file' ? 'Update this form’s header and footer?' : 'Update headers and footers for all forms?',
+      text: mode === 'file'
+        ? 'The saved changes will apply to the selected form.'
+        : 'The saved changes will apply to all current and future quality forms.',
+      showCancelButton: true,
+      confirmButtonText: 'Save changes',
+      cancelButtonText: 'Cancel',
+      buttonsStyling: false,
+      customClass: { confirmButton: 'btn btn-primary me-2', cancelButton: 'btn btn-outline-secondary' }
+    });
+    if (!confirmation.isConfirmed) return;
+
+    savingSettings = true;
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const validationMessage = Object.values(result.errors ?? {}).flat()[0];
+        throw new Error(validationMessage || result.message || 'The header and footer changes could not be saved.');
+      }
+
+      editorCache.delete(editorKey(mode, documentId));
+      await Swal.fire({
+        icon: 'success',
+        title: 'Changes saved',
+        text: result.message || 'The header and footer changes were saved.',
+        timer: 1100,
+        timerProgressBar: true,
+        showConfirmButton: false,
+        allowOutsideClick: false,
+        allowEscapeKey: false,
+        buttonsStyling: false,
+        customClass: { confirmButton: 'btn btn-primary' }
+      });
+      window.location.reload();
+    } catch (error) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Could not save changes',
+        text: error.message || 'The header and footer changes could not be saved.',
+        confirmButtonText: 'Close',
+        buttonsStyling: false,
+        customClass: { confirmButton: 'btn btn-primary' }
+      });
+    } finally {
+      savingSettings = false;
+    }
   });
 }
 
 const listPreview = document.querySelector('#quality-form-list-preview');
 if (listPreview) {
+  listPreview.classList.add('qams-qf-google-modal');
   document.body.append(listPreview);
-  const previewModal = Modal.getOrCreateInstance(listPreview);
+  const previewModal = Modal.getOrCreateInstance(listPreview, { backdrop: false, keyboard: false });
+  listPreview.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
   const content = listPreview.querySelector('[data-preview-content]');
   const filename = listPreview.querySelector('[data-preview-name]');
-  const googleLink = listPreview.querySelector('[data-preview-google-link]');
-  const metadata = Object.fromEntries([...listPreview.querySelectorAll('[data-preview-meta]')]
+  const metadataPanel = listPreview.querySelector('.qams-quality-file-metadata');
+  content.classList.remove('col-12', 'col-lg-8', 'order-2');
+  content.classList.add('qams-quality-file-preview');
+  metadataPanel.querySelector('h6')?.remove();
+  const metadataModal = document.createElement('div');
+  metadataModal.className = 'modal fade qams-qf-details-modal';
+  metadataModal.tabIndex = -1;
+  metadataModal.setAttribute('role', 'dialog');
+  metadataModal.setAttribute('aria-labelledby', 'quality-form-file-details-title');
+  metadataModal.setAttribute('aria-hidden', 'true');
+  metadataModal.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quality-form-file-details-title">File details</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div></div></div>';
+  metadataModal.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
+  metadataPanel.classList.remove('col-12', 'col-lg-4', 'order-1', 'p-3');
+  metadataPanel.classList.add('modal-body', 'qams-quality-file-metadata');
+  metadataModal.querySelector('.modal-content').append(metadataPanel);
+  document.body.append(metadataModal);
+  const metadataModalInstance = Modal.getOrCreateInstance(metadataModal, { backdrop: false, focus: false, keyboard: false });
+  const metadata = Object.fromEntries([...metadataModal.querySelectorAll('[data-preview-meta]')]
     .map(element => [element.dataset.previewMeta, element]));
+  let syncingModalClose = false;
+  let sharedBackdrop;
+  const showPreviewPair = trigger => {
+    if (!sharedBackdrop) {
+      sharedBackdrop = document.createElement('div');
+      sharedBackdrop.className = 'modal-backdrop fade show qams-qf-shared-backdrop';
+      sharedBackdrop.addEventListener('click', () => previewModal.hide());
+      document.body.append(sharedBackdrop);
+    }
+    previewModal.show(trigger);
+    metadataModalInstance.show(trigger);
+  };
+  listPreview.addEventListener('hidden.bs.modal', () => {
+    if (metadataModal.classList.contains('show')) metadataModalInstance.hide();
+    sharedBackdrop?.remove();
+    sharedBackdrop = null;
+  });
+  metadataModal.addEventListener('hidden.bs.modal', () => {
+    if (!syncingModalClose && listPreview.classList.contains('show')) {
+      syncingModalClose = true;
+      previewModal.hide();
+    }
+    syncingModalClose = false;
+  });
   let active;
   let previewRequest;
 
@@ -716,15 +968,9 @@ if (listPreview) {
     if (button.matches('[data-form-preview-row]') && target.closest('button, a, input, select, textarea, label, .dropdown')) return;
 
     releasePreview();
-    const googlePreviewUrl = button.dataset.googlePreviewUrl;
-    const statusUrl = button.dataset.brandedGoogleStatusUrl;
+    const wordPreviewUrl = button.dataset.wordPreviewUrl;
     active = button;
     filename.textContent = button.dataset.previewName;
-    if (googleLink) {
-      const originalGoogleUrl = button.dataset.originalGoogleUrl;
-      googleLink.hidden = !originalGoogleUrl;
-      if (originalGoogleUrl) googleLink.href = originalGoogleUrl;
-    }
     for (const [key, element] of Object.entries(metadata)) {
       element.textContent = key === 'name' ? button.dataset.previewName
         : key === 'size' ? formatBytes(Number(button.dataset.previewSize))
@@ -732,52 +978,28 @@ if (listPreview) {
     }
     const status = document.createElement('p');
     status.className = 'p-4 mb-0';
-    status.textContent = googlePreviewUrl ? 'Loading Google Drive preview…' : 'Loading PDF preview…';
-    const frame = document.createElement('iframe');
-    frame.className = 'qams-pdf-preview w-100 border-0';
-    frame.title = button.dataset.previewName;
-    if (statusUrl && !googlePreviewUrl) {
-      const request = new AbortController();
-      previewRequest = request;
-      status.textContent = 'Applying saved header and footer changes to the Google Drive file…';
-      content.replaceChildren(status);
-      previewModal.show(button);
-      try {
-        for (let attempt = 0; attempt < 40; attempt++) {
-          if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 1500));
-          if (request.signal.aborted) return;
-          const statusResponse = await fetch(statusUrl, { signal: request.signal, headers: { Accept: 'application/json' } });
-          if (statusResponse.status !== 202 && !statusResponse.ok) continue;
-          const drivePreview = await statusResponse.json();
-          if (drivePreview.ready && drivePreview.url) {
-            frame.src = drivePreview.url;
-            frame.title = `${button.dataset.previewName} Google Drive preview`;
-            content.replaceChildren(frame);
-            return;
-          }
-        }
-      } catch (failure) {
-        if (!request.signal.aborted) status.textContent = failure.message || 'The Google Drive file is still being updated. Reopen the preview shortly.';
-      }
-      if (!request.signal.aborted) status.textContent = 'The Google Drive file is still being updated. Reopen the preview shortly.';
-      return;
+    const request = new AbortController();
+    previewRequest = request;
+    status.textContent = 'Preparing the latest Word preview…';
+    content.replaceChildren(status);
+    showPreviewPair(button);
+    try {
+      const response = await fetch(wordPreviewUrl, {
+        signal: request.signal,
+        headers: { Accept: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+        cache: 'no-store'
+      });
+      if (!response.ok) throw new Error('The updated Word preview could not be loaded. Please try again.');
+      const blob = await response.blob();
+      const brandedFrame = await wordPreview(blob, {
+        fitWidth: true,
+        branding: true,
+        title: button.dataset.previewName
+      });
+      if (!request.signal.aborted) content.replaceChildren(brandedFrame);
+    } catch (failure) {
+      if (!request.signal.aborted) status.textContent = failure.message || 'The Word preview could not be prepared. Please try again.';
     }
-    if (googlePreviewUrl) {
-      frame.src = googlePreviewUrl;
-      frame.title = `${button.dataset.previewName} Google Drive preview`;
-      content.replaceChildren(frame);
-      previewModal.show(button);
-      return;
-    }
-    frame.addEventListener('load', () => {
-      if (!frame.isConnected) return;
-      status.remove();
-      frame.hidden = false;
-    }, { once: true });
-    frame.hidden = true;
-    frame.src = button.dataset.previewUrl;
-    content.replaceChildren(status, frame);
-    previewModal.show(button);
   });
 }
 
@@ -801,41 +1023,7 @@ if (preview) {
   const content = preview.querySelector('[data-preview-content]');
   const title = preview.querySelector('.modal-title');
   const defaultTitle = title.textContent;
-  const layoutControls = preview.querySelector('[data-preview-layout-controls]');
-  const renderPdf = preview.querySelector('[data-preview-render-pdf]');
-  const layoutStatus = preview.querySelector('[data-preview-layout-status]');
   let pending;
-  let draftPdfUrl;
-  let blankDraft;
-
-  renderPdf?.addEventListener('click', async () => {
-    if (!blankDraft || pending.signal.aborted) return;
-    const request = pending;
-    const url = new URL(blankDraft.url);
-    url.searchParams.set('layout', 'pdf');
-    renderPdf.disabled = true;
-    layoutStatus.textContent = 'Rendering PDF layout…';
-    try {
-      const response = await fetch(url, {
-        method: 'POST', body: blankDraft.data, signal: request.signal, headers: { Accept: 'application/json' }
-      });
-      if (!response.ok || response.redirected) throw new Error('PDF layout unavailable');
-      const pdf = await response.blob();
-      if (request.signal.aborted) return;
-      if (pdf.type !== 'application/pdf') throw new Error('PDF layout unavailable');
-      draftPdfUrl = URL.createObjectURL(pdf);
-      const frame = document.createElement('iframe');
-      frame.className = 'quality-form-word-preview';
-      frame.title = 'Draft header and footer on a blank form';
-      frame.src = draftPdfUrl;
-      content.replaceChildren(frame);
-      layoutControls.hidden = true;
-    } catch {
-      if (!request.signal.aborted) layoutStatus.textContent = 'The PDF layout could not be rendered. Try again.';
-    } finally {
-      if (!request.signal.aborted) renderPdf.disabled = false;
-    }
-  });
 
   preview.addEventListener('show.bs.modal', async event => {
     const trigger = event.relatedTarget;
@@ -848,8 +1036,6 @@ if (preview) {
     pending?.abort();
     const request = new AbortController();
     pending = request;
-    blankDraft = null;
-    if (layoutControls) layoutControls.hidden = true;
     title.textContent = defaultTitle;
     filename.textContent = trigger.dataset.previewName;
     content.textContent = 'Loading preview…';
@@ -870,18 +1056,12 @@ if (preview) {
       if (!response.ok || response.redirected) throw new Error('Preview unavailable');
       const file = await response.blob();
       if (request.signal.aborted) return;
-      const frame = await wordPreview(file, { fitWidth: Boolean(form), branding: Boolean(form), honorTypography: Boolean(form) });
+      const frame = await wordPreview(file, { fitWidth: Boolean(form), branding: Boolean(form), honorTypography: Boolean(form), form });
       if (request.signal.aborted) return;
       const label = document.createElement('p');
       label.className = 'small text-body-secondary mb-2';
       label.textContent = (form ? 'Unpublished changes. ' : '') + 'Word may paginate the form differently.';
       content.replaceChildren(label, frame);
-      if (form && trigger.hasAttribute('data-preview-layout') && layoutControls) {
-        blankDraft = { url: trigger.dataset.previewUrl, data: options.body };
-        layoutStatus.textContent = '';
-        renderPdf.disabled = false;
-        layoutControls.hidden = false;
-      }
     } catch {
       if (!request.signal.aborted) content.textContent = 'The preview could not be loaded. Close the preview and try again.';
     }
@@ -889,13 +1069,7 @@ if (preview) {
 
   preview.addEventListener('hidden.bs.modal', () => {
     pending?.abort();
-    blankDraft = null;
-    if (layoutControls) layoutControls.hidden = true;
     content.replaceChildren();
-    if (draftPdfUrl) {
-      URL.revokeObjectURL(draftPdfUrl);
-      draftPdfUrl = null;
-    }
   });
 }
 
@@ -918,7 +1092,6 @@ if (importer && preview) {
   const progressList = progress.querySelector('[data-progress-files]');
   const bar = progress.querySelector('.progress-bar');
   const percentage = progress.querySelector('[data-progress-percent]');
-  const done = progress.querySelector('[data-progress-done]');
   let selected = [];
   let previewing;
   let importing = false;
@@ -929,20 +1102,18 @@ if (importer && preview) {
     importing = true;
     submit.disabled = true;
     const form = event.currentTarget;
-    const data = new FormData(form);
     const items = new Map();
     const statuses = {
       waiting: ['Waiting', 'secondary'],
-      uploading: ['Importing', 'primary'],
-      imported: ['Imported', 'success'],
-      duplicates: ['Duplicate', 'secondary'],
+      uploading: ['Uploading to Google Drive', 'primary'],
+      imported: ['Saved in Google Drive', 'success'],
+      duplicates: ['Already imported', 'secondary'],
       skipped: ['Skipped', 'warning'],
-      failed: ['Failed', 'danger']
+      failed: ['Google Drive upload failed', 'danger']
     };
-    let total;
-    let processed = 0;
+    let resultSummary;
+    const summaryTotals = { imported: 0, duplicates: 0, skipped: 0, failed: 0 };
     let destination;
-    let result;
 
     const showFile = ({ id, name, status }) => {
       let badge = items.get(id);
@@ -957,116 +1128,136 @@ if (importer && preview) {
         progressList.append(row);
         items.set(id, badge);
       }
-      const [text, color] = statuses[status];
+      const [text, color] = statuses[status] || ['Processing', 'secondary'];
       badge.className = `badge bg-label-${color} flex-shrink-0`;
       badge.textContent = text;
     };
-    const updateBar = percent => {
-      bar.classList.remove('w-100');
-      bar.style.width = `${percent}%`;
-      bar.parentElement.setAttribute('aria-valuenow', percent);
-      percentage.textContent = `${percent}%`;
-      percentage.hidden = false;
-    };
-
     progressList.replaceChildren();
-    bar.className = 'progress-bar progress-bar-striped progress-bar-animated w-100';
-    bar.style.removeProperty('width');
+    bar.className = 'progress-bar progress-bar-striped progress-bar-animated';
+    bar.style.width = '0%';
+    bar.parentElement.setAttribute('aria-valuemax', String(selected.length));
     bar.parentElement.removeAttribute('aria-valuenow');
-    message.textContent = 'Uploading your selection to QAMS…';
-    percentage.hidden = true;
-    done.parentElement.hidden = true;
-    if (!selected.some(file => /\.zip$/i.test(file.name))) {
-      selected.forEach((file, id) => showFile({ id, name: file.name, status: 'waiting' }));
-    }
+    message.textContent = `Uploading ${selected.length} file${selected.length === 1 ? '' : 's'} to Google Drive…`;
+    percentage.hidden = false;
+    percentage.textContent = `0 / ${selected.length}`;
+    selected.forEach((file, id) => showFile({ id, name: file.name, status: 'waiting' }));
     await new Promise(resolve => {
       importer.addEventListener('hidden.bs.modal', resolve, { once: true });
       importModal.hide();
     });
     progressModal.show();
 
-    let complete = false;
-    const receive = event => {
-      if (event.type === 'total') {
-        total = event.total;
-        bar.classList.remove('progress-bar-striped', 'progress-bar-animated');
-        updateBar(0);
-        message.textContent = `0 of ${total} files processed`;
-      } else if (event.type === 'file') {
-        showFile(event);
-        if (event.status !== 'uploading') processed++;
-        if (total) updateBar(Math.round(processed / total * 100));
-        message.textContent = `${processed} of ${total} files processed`;
-      } else if (event.type === 'complete') {
-        result = event.summary;
-        updateBar(100);
-        destination = event.url;
-        complete = true;
-      } else if (event.type === 'error') {
-        throw new Error(event.message);
-      }
-    };
-
+    const batchSize = Math.max(1, Number.parseInt(input.dataset.batchSize || '20', 10) || 20);
+    const isZip = selected.length === 1 && /\.zip$/i.test(selected[0].name);
+    const batches = isZip ? [selected] : Array.from({ length: Math.ceil(selected.length / batchSize) }, (_, index) =>
+      selected.slice(index * batchSize, (index + 1) * batchSize));
     try {
-      const response = await fetch(form.action, {
-        method: 'POST',
-        headers: { Accept: 'application/json', 'X-Quality-Forms-Progress': '1' },
-        body: data
-      });
-      if (!response.ok || !response.body || !response.headers.get('Content-Type')?.startsWith('application/x-ndjson')) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message || 'The import could not start.');
-      }
-      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-      let pending = '';
-      try {
-        for (;;) {
-          const { value, done: finished } = await reader.read();
-          if (finished) break;
-          const lines = (pending + value).split('\n');
-          pending = lines.pop();
-          for (const line of lines) if (line.trim()) receive(JSON.parse(line));
+      for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+        const batch = batches[batchIndex];
+        const offset = batchIndex * batchSize;
+        const data = new FormData(form);
+        data.delete('files[]');
+        batch.forEach(file => data.append('files[]', file, file.name));
+        let batchComplete = false;
+
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { Accept: 'application/x-ndjson, application/json', 'X-Quality-Forms-Progress': '1' },
+          body: data
+        });
+        if (!response.ok) {
+          const body = await response.text();
+          let failureMessage;
+          try { failureMessage = JSON.parse(body)?.message; } catch { /* non-JSON response */ }
+          throw new Error(failureMessage || 'Google Drive could not accept the import. No local copy was saved.');
         }
-      } finally {
-        await reader.cancel();
+
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error('Import progress could not be read. Please try again.');
+        const decoder = new TextDecoder();
+        let buffer = '';
+        const handleEvent = event => {
+          if (event.type === 'total') {
+            const total = Math.max(1, Number(event.total) || 1);
+            if (isZip) bar.parentElement.setAttribute('aria-valuemax', String(total));
+            percentage.textContent = `0 / ${bar.parentElement.getAttribute('aria-valuemax')}`;
+          } else if (event.type === 'file') {
+            showFile({ ...event, id: offset + Number(event.id) });
+            const processed = [...items.values()].filter(badge => ['Saved in Google Drive', 'Already imported', 'Skipped', 'Google Drive upload failed'].includes(badge.textContent)).length;
+            const total = Math.max(1, Number(bar.parentElement.getAttribute('aria-valuemax')) || selected.length);
+            const percent = Math.min(100, Math.round(processed / total * 100));
+            bar.style.width = `${percent}%`;
+            bar.parentElement.setAttribute('aria-valuenow', String(processed));
+            percentage.textContent = `${processed} / ${total}`;
+          } else if (event.type === 'complete') {
+            for (const key of Object.keys(summaryTotals)) summaryTotals[key] += Number(event.summary?.[key]) || 0;
+            destination = event.url || destination;
+            batchComplete = true;
+            message.textContent = `Uploaded batch ${batchIndex + 1} of ${batches.length} to Google Drive.`;
+          } else if (event.type === 'error') {
+            throw new Error(event.message || 'Google Drive import failed. No local copy was saved.');
+          }
+        };
+        while (true) {
+          const { value, done: streamDone } = await reader.read();
+          buffer += decoder.decode(value || new Uint8Array(), { stream: !streamDone });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) if (line.trim()) handleEvent(JSON.parse(line));
+          if (streamDone) break;
+        }
+        if (buffer.trim()) handleEvent(JSON.parse(buffer));
+        if (!batchComplete) throw new Error('Google Drive did not confirm this upload batch. No local copy was saved.');
       }
-      if (!complete) throw new Error('The import connection ended early. Check the list for files already imported.');
+      resultSummary = { summary: summaryTotals, url: destination };
+      if (!resultSummary.url) throw new Error('Google Drive did not confirm the import. No local copy was saved.');
     } catch (failure) {
-      message.textContent = failure.message || 'The import could not finish.';
+      resultSummary = {
+        error: failure.message || 'Google Drive import failed. No local copy was saved.',
+        partialSummary: { ...summaryTotals }
+      };
+      message.textContent = resultSummary.error;
     } finally {
       bar.classList.remove('progress-bar-animated');
     }
 
-    if (complete) {
-      await new Promise(resolve => {
-        progress.addEventListener('hidden.bs.modal', resolve, { once: true });
-        progressModal.hide();
-      });
-      const { imported, duplicates, skipped, failed } = result;
-      const hasIssues = Boolean(skipped || failed);
-      const details = [`${imported} imported`];
-      if (duplicates) details.push(`${duplicates} duplicates`);
-      if (skipped) details.push(`${skipped} skipped`);
-      if (failed) details.push(`${failed} failed`);
+    await new Promise(resolve => {
+      progress.addEventListener('hidden.bs.modal', resolve, { once: true });
+      progressModal.hide();
+    });
+    if (resultSummary?.summary) {
+      const summary = resultSummary.summary;
+      const failed = Number(summary.failed) || 0;
+      const imported = Number(summary.imported) || 0;
+      const duplicates = Number(summary.duplicates) || 0;
+      const skipped = Number(summary.skipped) || 0;
       await Swal.fire({
-        icon: hasIssues ? 'warning' : imported ? 'success' : 'info',
-        title: hasIssues ? 'Import complete with issues' : imported ? 'Import complete' : 'No new forms imported',
-        text: details.join(' · '),
+        icon: failed > 0 ? 'warning' : 'success',
+        title: failed > 0 ? 'Some files were not imported' : 'Import complete',
+        text: `${imported} saved to Google Drive, ${duplicates} duplicate${duplicates === 1 ? '' : 's'}, ${skipped} skipped, ${failed} failed.${failed > 0 ? ' No local fallback was used.' : ''}`,
         confirmButtonText: 'View forms',
         buttonsStyling: false,
         customClass: { confirmButton: 'btn btn-primary' },
         returnFocus: false
       });
-      window.location.assign(destination);
+      window.location.assign(resultSummary.url);
     } else {
-      done.parentElement.hidden = false;
-      done.focus();
-      done.onclick = () => {
-        importing = false;
-        submit.disabled = !selected.length;
-        progress.addEventListener('hidden.bs.modal', () => importModal.show(), { once: true });
-        progressModal.hide();
-      };
+      const partial = resultSummary?.partialSummary;
+      const partialMessage = partial && partial.imported > 0
+        ? ` ${partial.imported} earlier file${partial.imported === 1 ? ' was' : 's were'} saved to Google Drive before this failure.`
+        : '';
+      await Swal.fire({
+        icon: 'error',
+        title: 'Google Drive import failed',
+        text: `${resultSummary?.error || 'The files could not be imported to Google Drive. No local copy was saved.'}${partialMessage}`,
+        confirmButtonText: 'Try again',
+        buttonsStyling: false,
+        customClass: { confirmButton: 'btn btn-primary' },
+        returnFocus: false
+      });
+      importing = false;
+      submit.disabled = !selected.length;
+      importModal.show();
     }
   });
 
@@ -1117,8 +1308,8 @@ if (importer && preview) {
       error.textContent = 'A selected file exceeds the upload limit.';
     } else if (combined.some(file => /\.zip$/i.test(file.name)) && combined.length > 1) {
       error.textContent = 'Remove the other selected files before adding a ZIP archive.';
-    } else if (combined.length > 20) {
-      error.textContent = 'Select up to 20 Word or PDF files.';
+    } else if (combined.length > Number(input.dataset.maxFiles || 100)) {
+      error.textContent = `Select up to ${Number(input.dataset.maxFiles || 100)} Word or PDF files.`;
     } else {
       error.textContent = '';
       selected = combined;

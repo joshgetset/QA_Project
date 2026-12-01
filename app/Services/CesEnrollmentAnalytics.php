@@ -6,6 +6,7 @@ use App\Exceptions\CesWarehouseUnavailable;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class CesEnrollmentAnalytics
@@ -67,6 +68,30 @@ class CesEnrollmentAnalytics
      * @return array<string, mixed>
      */
     public function get(array $filters = []): array
+    {
+        $filters = [
+            'campus' => $filters['campus'] ?? null,
+            'college' => $filters['college'] ?? null,
+            'program' => $filters['program'] ?? null,
+            'year' => $filters['year'] ?? null,
+            'semester' => $filters['semester'] ?? null,
+        ];
+        $warehouse = DB::connection(config('ces.warehouse_connection'));
+        $syncRunId = $warehouse->table('ces_warehouse_sync_runs')
+            ->where('status', 'succeeded')
+            ->max('id');
+
+        if ($syncRunId === null) {
+            return $this->calculate($filters);
+        }
+
+        // A successful warehouse sync gets a new id, naturally bypassing older cached results.
+        $cacheKey = 'ces:analytics:'.hash('sha256', serialize([$syncRunId, $filters]));
+
+        return Cache::remember($cacheKey, now()->addMinutes(10), fn () => $this->calculate($filters));
+    }
+
+    private function calculate(array $filters = []): array
     {
         $filters = [
             'campus' => $filters['campus'] ?? null,

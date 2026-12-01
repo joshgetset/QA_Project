@@ -5,19 +5,14 @@ namespace App\Http\Controllers;
 use App\Models\QualityFormDocument;
 use App\Models\QualityFormTemplate;
 use App\Services\QualityFormBranding;
-use App\Services\QualityFormBrandedDrivePreview;
 use App\Services\QualityFormImport;
-use App\Services\QualityFormPdfPreview;
 use App\Services\QualityFormPdfToWord;
 use App\Services\QualityFormPreview;
 use App\Services\QualityFormStorage;
-use App\Services\QualityFormWordEditor;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
@@ -42,6 +37,7 @@ class QualityFormsController extends Controller
             'canImport' => $canImport,
             'zipAvailable' => class_exists(ZipArchive::class),
             'uploadLimit' => min(QualityFormImport::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize()),
+            'uploadBatchSize' => $this->uploadBatchSize(min(QualityFormImport::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize())),
             'documents' => $canImport ? QualityFormDocument::with('latestFileRevision')->latest()->orderByDesc('id')
                 ->when($office !== null, fn ($query) => $query->where('office_code', $office))
                 ->when($status !== null, fn ($query) => $query->where('status', $status))
@@ -52,16 +48,61 @@ class QualityFormsController extends Controller
             'status' => $status,
             'statuses' => QualityFormDocument::STATUSES,
             'search' => $search,
+            'allDocumentCount' => QualityFormDocument::withTrashed()->count(),
+            'formMetrics' => [
+                'total_active' => QualityFormDocument::whereNull('status')->count(),
+                'downloads' => (int) QualityFormDocument::sum('download_count'),
+                'newly_approved' => null,
+                'revised' => QualityFormDocument::whereHas('latestFileRevision')->count(),
+                'obsolete' => QualityFormDocument::where('status', 'obsolete')->count(),
+                'due_for_review' => null,
+            ],
         ]);
     }
 
-    public function store(Request $request, QualityFormImport $importer)
+    private function uploadBatchSize(int $uploadLimit): int
+    {
+        $phpFileLimit = max(1, (int) ini_get('max_file_uploads'));
+        $postLimit = $this->iniSizeInBytes((string) ini_get('post_max_size'));
+        $postFileLimit = $postLimit > 0 && $uploadLimit > 0
+            ? max(1, (int) floor(($postLimit * 0.85) / $uploadLimit))
+            : QualityFormImport::MAX_FILES_PER_REQUEST;
+
+        return min(QualityFormImport::MAX_FILES_PER_REQUEST, $phpFileLimit, $postFileLimit);
+    }
+
+    private function iniSizeInBytes(string $size): int
+    {
+        $size = trim($size);
+        if ($size === '' || $size === '0') {
+            return 0;
+        }
+        if (! preg_match('/^([0-9]+(?:\.[0-9]+)?)\s*([KMG]?)B?$/i', $size, $matches)) {
+            return 0;
+        }
+
+        $power = match (strtoupper($matches[2] ?? '')) {
+            'K' => 1,
+            'M' => 2,
+            'G' => 3,
+            default => 0,
+        };
+
+        return (int) ((float) $matches[1] * (1024 ** $power));
+    }
+
+    public function store(Request $request, QualityFormImport $importer, QualityFormStorage $storage)
     {
         abort_unless($this->canImport($request), 403);
+        if (! $storage->usesDrive()) {
+            return response()->json([
+                'message' => 'Google Drive is not configured. Files were not imported, and no local copy was saved.',
+            ], 503);
+        }
         abort_unless(class_exists(ZipArchive::class), 503);
         $validated = $request->validate([
             'office_code' => ['required', 'string', Rule::in(array_keys(config('quality_forms.offices')))],
-            'files' => ['required', 'array', 'max:20'],
+            'files' => ['required', 'array', 'max:'.QualityFormImport::MAX_FILES_PER_REQUEST],
             'files.*' => ['required', 'file', 'extensions:doc,docx,pdf,zip', 'max:'.QualityFormImport::MAX_UPLOAD_KIB],
         ]);
 
@@ -71,10 +112,11 @@ class QualityFormsController extends Controller
             throw ValidationException::withMessages(['files' => 'Select Word or PDF files together, or upload one ZIP by itself.']);
         }
 
-        $userId = $request->user()->id;
         $office = $validated['office_code'];
+        $userId = $request->user()->id;
+        $destination = route('quality-forms', ['office' => $office]);
         if ($request->header('X-Quality-Forms-Progress') === '1') {
-            return response()->stream(function () use ($files, $archives, $userId, $office, $importer) {
+            return response()->stream(function () use ($files, $archives, $userId, $office, $importer, $destination) {
                 set_time_limit(0);
                 $emit = static function (array $event): void {
                     echo json_encode($event, JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR)."\n";
@@ -86,12 +128,12 @@ class QualityFormsController extends Controller
 
                 try {
                     $summary = $this->importFiles($files, $archives, $userId, $office, $importer, $emit);
-                    $emit(['type' => 'complete', 'summary' => $summary, 'url' => route('quality-forms', ['office' => $office])]);
+                    $emit(['type' => 'complete', 'summary' => $summary, 'url' => $destination]);
                 } catch (ValidationException $exception) {
                     $emit(['type' => 'error', 'message' => $exception->validator->errors()->first()]);
                 } catch (Throwable $exception) {
                     report($exception);
-                    $emit(['type' => 'error', 'message' => 'The import stopped before completion. Check the forms list for files already imported.']);
+                    $emit(['type' => 'error', 'message' => 'The import stopped before all files could be sent to Google Drive.']);
                 }
             }, 200, [
                 'Content-Type' => 'application/x-ndjson',
@@ -100,36 +142,30 @@ class QualityFormsController extends Controller
             ]);
         }
 
-        return to_route('quality-forms', ['office' => $office])
-            ->with('quality_forms_import', $this->importFiles($files, $archives, $userId, $office, $importer));
+        $summary = $this->importFiles($files, $archives, $userId, $office, $importer);
+
+        return to_route('quality-forms', ['office' => $office])->with('quality_forms_import', $summary);
     }
 
     private function importFiles(array $files, array $archives, int $userId, string $office, QualityFormImport $importer, ?callable $progress = null): array
     {
         if ($archives !== []) {
-            $summary = $importer->import(reset($archives), $userId, $office, $progress);
-        } else {
-            $summary = ['imported' => 0, 'duplicates' => 0, 'skipped' => 0, 'failed' => 0];
-            $progress && $progress(['type' => 'total', 'total' => count($files)]);
-            foreach (array_values($files) as $index => $file) {
-                $name = $file->getClientOriginalName();
-                $progress && $progress(['type' => 'file', 'id' => $index, 'name' => $name, 'status' => 'uploading']);
-                try {
-                    $result = $importer->importFile($file, $userId, $office);
-                } catch (Throwable $exception) {
-                    report($exception);
-                    $result = 'failed';
-                }
-                $summary[$result]++;
-                $progress && $progress(['type' => 'file', 'id' => $index, 'name' => $name, 'status' => $result]);
-            }
+            return $importer->import(reset($archives), $userId, $office, $progress);
         }
 
-        if ($summary['imported'] > 0) {
-            $previews = app(QualityFormBrandedDrivePreview::class);
-            QualityFormDocument::with('latestFileRevision')->where('office_code', $office)
-                ->where('filename', 'like', '%.docx')->get()
-                ->each(fn (QualityFormDocument $document) => $previews->dispatch($document));
+        $summary = ['imported' => 0, 'duplicates' => 0, 'skipped' => 0, 'failed' => 0];
+        $progress && $progress(['type' => 'total', 'total' => count($files)]);
+        foreach (array_values($files) as $index => $file) {
+            $name = $file->getClientOriginalName();
+            $progress && $progress(['type' => 'file', 'id' => $index, 'name' => $name, 'status' => 'uploading']);
+            try {
+                $result = $importer->importFile($file, $userId, $office);
+            } catch (Throwable $exception) {
+                report($exception);
+                $result = 'failed';
+            }
+            $summary[$result]++;
+            $progress && $progress(['type' => 'file', 'id' => $index, 'name' => $name, 'status' => $result]);
         }
 
         return $summary;
@@ -144,8 +180,12 @@ class QualityFormsController extends Controller
         $shared = QualityFormTemplate::current();
         $docs = QualityFormDocument::where('filename', 'like', '%.docx')->orderBy('filename');
         $documents = $editorOnly ? collect() : (clone $docs)->get(['id', 'filename']);
+        // Keep Edit All anchored to the supplied standard QF regardless of import order.
+        $standardPath = base_path('OJT-Forms-Ready/QF-IN08-MONTHLY-OJT-STATUS-REPORT-FILLED.docx');
+        $standardDocument = (clone $docs)->where('filename', 'QF-IN08-MONTHLY-OJT-STATUS-REPORT-FILLED.docx')
+            ->with('latestFileRevision')->first() ?? (clone $docs)->reorder('id')->with('latestFileRevision')->first();
         $selected = $mode === 'file' && $request->filled('document')
-            ? (clone $docs)->find($request->integer('document'))
+            ? (clone $docs)->with('latestFileRevision')->find($request->integer('document'))
             : null;
         abort_if($editorOnly && $mode === 'file' && ! $selected, 404);
         $fileTemplate = $selected ? QualityFormTemplate::current($selected->id) : null;
@@ -162,17 +202,30 @@ class QualityFormsController extends Controller
             }
         } else {
             $copy = null;
-            $sourcePath = $this->sharedPreviewSource($shared);
+            $sourceDocument = $mode === 'all' && ! is_file($standardPath) ? $standardDocument : null;
+            $sourcePath = $mode === 'all' && is_file($standardPath)
+                ? $standardPath
+                : ($sourceDocument === null ? $this->sharedPreviewSource($shared) : null);
             try {
-                $copy = $branding->brandedCopy(null, $editorSettings ?: null, blankBody: true, sourcePath: $sourcePath);
-                $sections = $preview->sections($copy);
+                if ($sourceDocument === null) {
+                    $copy = $sourcePath;
+                } else {
+                    $copy = $sourceDocument->localPath();
+                }
+                $copy ??= $branding->brandedCopy(null, $editorSettings ?: null, blankBody: true);
+                $sections = $preview->sections(
+                    $copy,
+                    includeSharedImages: true,
+                    includeDocumentFields: false,
+                    imageDimensions: $this->embeddedImageDimensions($editorSettings),
+                );
             } catch (Throwable $exception) {
                 report($exception);
             } finally {
-                if ($copy !== null && is_file($copy)) {
+                if ($copy !== null && $copy !== $sourceDocument?->localPath() && is_file($copy)) {
                     unlink($copy);
                 }
-                if ($sourcePath !== null && is_file($sourcePath)) {
+                if ($sourcePath !== null && $sourcePath !== $standardPath && $sourcePath !== $copy && is_file($sourcePath)) {
                     unlink($sourcePath);
                 }
             }
@@ -198,87 +251,110 @@ class QualityFormsController extends Controller
         ]);
     }
 
-    public function preview(Request $request, QualityFormDocument $document, QualityFormPdfPreview $pdf, QualityFormBranding $branding)
-    {
-        abort_unless($this->canImport($request), 403);
-        $extension = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION));
-        abort_unless(in_array($extension, ['doc', 'docx', 'pdf'], true), 422);
-        if ($document->usesDrivePdfPreview()) {
-            return $this->streamDrivePreview($request, $document, $pdf);
-        }
-        $path = $pdf->cachedDrivePreview($document, $extension);
-        if ($path === null) {
-            $source = $extension === 'docx' ? $branding->effectivePath($document) : $document->localPath();
-            abort_unless(is_file($source), 404);
-            $path = $extension === 'pdf' ? $pdf->cacheDrivePdf($document, $source) : $pdf->convert($source, $extension);
-            if ($path === null && $request->header('Sec-Fetch-Dest') === 'iframe') {
-                return response()->view('personal.partials.quality-form-preview-unavailable', ['document' => $document], 503);
+    private function previewSections(
+        QualityFormDocument $document,
+        ?array $settings,
+        QualityFormBranding $branding,
+        QualityFormPreview $preview,
+        bool $includeDocumentFields,
+    ): array {
+        $imageDimensions = $this->embeddedImageDimensions($settings);
+        if ($settings !== null) {
+            foreach (['header', 'footer'] as $part) {
+                if (! isset($settings[$part])) {
+                    continue;
+                }
+                $settings[$part]['image'] = null;
+                // The editor applies saved embedded-image edits in the browser. Keep
+                // this source preview unmodified so a saved scale is not applied twice.
+                $settings[$part]['embedded_images'] = [];
             }
-            abort_unless($path, 503, 'The Word layout preview is unavailable.');
         }
-
-        $response = response()->file($path, [
-            'Content-Type' => 'application/pdf',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
-        $name = pathinfo($document->filename, PATHINFO_FILENAME).'.pdf';
-        $response->setContentDisposition(
-            ResponseHeaderBag::DISPOSITION_INLINE,
-            $name,
-            str_replace('%', '', Str::ascii($name)),
-        );
-        $response->setPrivate()->setMaxAge(0)->setAutoEtag();
-        $response->isNotModified($request);
-
-        return $response;
+        if ($settings === null) {
+            return $preview->sections(
+                $document->localPath(),
+                includeDocumentFields: $includeDocumentFields,
+                imageDimensions: $imageDimensions,
+            );
+        }
+        $copy = $branding->brandedCopy($document, $settings);
+        try {
+            return $preview->sections(
+                $copy,
+                includeSharedImages: false,
+                includeDocumentFields: $includeDocumentFields,
+                imageDimensions: $imageDimensions,
+            );
+        } finally {
+            unlink($copy);
+        }
     }
 
-    private function streamDrivePreview(Request $request, QualityFormDocument $document, QualityFormPdfPreview $pdf)
+    private function embeddedImageDimensions(?array $settings): array
     {
-        $id = $pdf->drivePreviewId($document);
-        if ($id === null) {
-            return response()->view('personal.partials.quality-form-preview-unavailable', [
-                'document' => $document,
-                'message' => 'The PDF preview is being prepared.',
-            ], 503, ['Retry-After' => '5', 'Cache-Control' => 'no-store']);
-        }
-
-        $remote = app(QualityFormStorage::class)->openPreviewPdf($id, $request->header('Range'));
-        $body = $remote->toPsrResponse()->getBody();
-        if (! in_array($remote->status(), [200, 206, 416], true)) {
-            $body->close();
-            return response()->view('personal.partials.quality-form-preview-unavailable', ['document' => $document], 503);
-        }
-        $headers = ['Cache-Control' => 'private, no-store', 'Accept-Ranges' => 'bytes'];
-        if ($remote->header('Content-Range')) {
-            $headers['Content-Range'] = $remote->header('Content-Range');
-        }
-        if ($remote->status() === 416) {
-            $body->close();
-            return response('', 416, $headers);
-        }
-        if ($remote->header('Content-Length') !== '') {
-            $headers['Content-Length'] = $remote->header('Content-Length');
-        }
-        $headers['Content-Type'] = 'application/pdf';
-        $headers['X-Content-Type-Options'] = 'nosniff';
-        $response = response()->stream(function () use ($body) {
-            try {
-                while (! $body->eof()) {
-                    echo $body->read(65536);
+        $dimensions = [];
+        foreach (['header', 'footer'] as $part) {
+            foreach ($settings[$part]['embedded_images'] ?? [] as $hash => $edit) {
+                $width = (int) ($edit['base_width'] ?? 0);
+                $height = (int) ($edit['base_height'] ?? 0);
+                if (preg_match('/^[a-f0-9]{64}$/D', (string) $hash) && $width > 0 && $height > 0) {
+                    $dimensions[$hash] = [$width, $height];
                 }
-            } finally {
-                $body->close();
             }
-        }, $remote->status(), $headers);
-        $name = pathinfo($document->filename, PATHINFO_FILENAME).'.pdf';
-        $response->headers->set('Content-Disposition', $response->headers->makeDisposition(
-            ResponseHeaderBag::DISPOSITION_INLINE,
-            $name,
-            str_replace('%', '', Str::ascii($name)),
-        ));
+        }
 
-        return $response;
+        return $dimensions;
+    }
+
+    public function previewWord(Request $request, QualityFormDocument $document, QualityFormBranding $branding)
+    {
+        abort_unless($this->canImport($request), 403);
+        abort_unless(strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'docx', 422);
+
+        $path = $branding->effectivePath($document);
+        abort_unless(is_file($path), 404);
+
+        return response()->file($path, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ])->deleteFileAfterSend(QualityFormTemplate::effectiveSettings(
+            QualityFormTemplate::current(), QualityFormTemplate::current($document->id), $document->id
+        ) !== null);
+    }
+
+    public function previewSharedDraft(Request $request, QualityFormBranding $branding)
+    {
+        abort_unless($this->canImport($request), 403);
+        abort_unless($request->input('mode') === 'all', 422);
+        [$settings, $uploads, $documentId] = $this->templateSettings($request);
+        $standardPath = base_path('OJT-Forms-Ready/QF-IN08-MONTHLY-OJT-STATUS-REPORT-FILLED.docx');
+        $sample = QualityFormDocument::with('latestFileRevision')->where('filename', 'like', '%.docx')
+            ->where('filename', 'QF-IN08-MONTHLY-OJT-STATUS-REPORT-FILLED.docx')
+            ->first();
+        $sample ??= QualityFormDocument::with('latestFileRevision')->where('filename', 'like', '%.docx')
+            ->orderBy('id')->first();
+        $sourcePath = is_file($standardPath) ? $standardPath : $sample?->localPath();
+        if ($sourcePath === null) {
+            $sourcePath = $this->sharedPreviewSource(QualityFormTemplate::current());
+        }
+        try {
+            if ($sourcePath !== null || $sample === null) {
+                $copy = $branding->brandedCopy(null, $settings, $uploads, blankBody: true, sourcePath: $sourcePath);
+            } else {
+                foreach (['header', 'footer'] as $part) {
+                    if (isset($settings[$part])) {
+                        $settings[$part]['existing_content_only'] = true;
+                    }
+                }
+                $copy = $branding->brandedCopy($sample, $settings, $uploads, blankBody: true);
+            }
+        } finally {
+            if ($sourcePath !== null && $sourcePath !== $standardPath && $sourcePath !== $sample?->localPath() && is_file($sourcePath)) {
+                unlink($sourcePath);
+            }
+        }
+        return $this->previewFile($copy)->deleteFileAfterSend();
     }
 
     public function previewDraft(Request $request, QualityFormDocument $document, QualityFormBranding $branding)
@@ -295,37 +371,6 @@ class QualityFormsController extends Controller
         );
 
         return $this->previewFile($branding->brandedCopy($document, $settings ?: null, $uploads));
-    }
-
-    public function previewSharedDraft(Request $request, QualityFormBranding $branding, QualityFormPdfPreview $renderer)
-    {
-        abort_unless($this->canImport($request), 403);
-        abort_unless($request->input('mode') === 'all', 422);
-        [$settings, $uploads] = $this->templateSettings($request);
-        $sourcePath = $this->sharedPreviewSource(QualityFormTemplate::current());
-        try {
-            $copy = $branding->brandedCopy(null, $settings, $uploads, blankBody: true, sourcePath: $sourcePath);
-        } finally {
-            if ($sourcePath !== null && is_file($sourcePath)) {
-                unlink($sourcePath);
-            }
-        }
-        if ($request->query('layout') !== 'pdf') {
-            return $this->previewFile($copy);
-        }
-
-        try {
-            $pdf = $renderer->convertDraft($copy);
-        } finally {
-            unlink($copy);
-        }
-        abort_unless($pdf, 503, 'The blank form preview is unavailable.');
-
-        return response()->file($pdf, [
-            'Content-Type' => 'application/pdf',
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ])->deleteFileAfterSend();
     }
 
     public function previewFont(Request $request, QualityFormDocument $document)
@@ -388,40 +433,6 @@ class QualityFormsController extends Controller
         return $path;
     }
 
-    private function previewSections(
-        QualityFormDocument $document,
-        ?array $settings,
-        QualityFormBranding $branding,
-        QualityFormPreview $preview,
-        bool $includeDocumentFields,
-    ): array {
-        if ($settings !== null) {
-            foreach (['header', 'footer'] as $part) {
-                if (! isset($settings[$part])) {
-                    continue;
-                }
-                // The editor restores positions interactively from the original image slots.
-                $settings[$part]['image'] = null;
-                $settings[$part]['embedded_images'] = array_filter(
-                    $settings[$part]['embedded_images'] ?? [],
-                    fn (array $edit): bool => ! empty($edit['removed'])
-                );
-            }
-        }
-        if ($settings === null) {
-            return $preview->sections(
-                $document->localPath(),
-                includeDocumentFields: $includeDocumentFields,
-            );
-        }
-        $copy = $branding->brandedCopy($document, $settings);
-        try {
-            return $preview->sections($copy, includeSharedImages: false, includeDocumentFields: $includeDocumentFields);
-        } finally {
-            unlink($copy);
-        }
-    }
-
     public function publishTemplate(Request $request)
     {
         abort_unless($this->canImport($request), 403);
@@ -441,19 +452,17 @@ class QualityFormsController extends Controller
             'preview_document' => $documentId ? null : QualityFormTemplate::current()?->preview_document,
         ]);
 
-        $previews = app(QualityFormBrandedDrivePreview::class);
-        if ($documentId) {
-            $document = QualityFormDocument::with('latestFileRevision')->find($documentId);
-            if ($document) {
-                $previews->dispatch($document);
-            }
-        } else {
-            QualityFormDocument::with('latestFileRevision')->where('filename', 'like', '%.docx')->get()
-                ->each(fn (QualityFormDocument $document) => $previews->dispatch($document));
+        $message = $documentId ? 'Settings saved for the selected form.' : 'Shared header and footer settings saved.';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'mode' => $documentId ? 'file' : 'all',
+                'document' => $documentId,
+            ]);
         }
 
         return to_route('quality-forms.template', $documentId ? ['mode' => 'file', 'document' => $documentId] : [])
-            ->with('quality_forms_template', $documentId ? 'Settings saved for the selected form.' : 'Shared header and footer settings saved.');
+            ->with('quality_forms_template', $message);
     }
 
     private function templateSettings(Request $request): array
@@ -490,10 +499,16 @@ class QualityFormsController extends Controller
                 throw ValidationException::withMessages([$key => 'Too many embedded images were edited.']);
             }
             foreach ($changes as $hash => $edit) {
+                $hasBaseWidth = is_array($edit) && array_key_exists('base_width', $edit);
+                $hasBaseHeight = is_array($edit) && array_key_exists('base_height', $edit);
                 if (! preg_match('/^[a-f0-9]{64}$/D', (string) $hash) || ! is_array($edit)
                     || (! ($edit['removed'] ?? false)
                         && (! is_numeric($edit['x'] ?? null) || ! is_numeric($edit['y'] ?? null)
-                            || $edit['x'] < 0 || $edit['x'] > 100 || $edit['y'] < 0 || $edit['y'] > 100))) {
+                            || $edit['x'] < 0 || $edit['x'] > 100 || $edit['y'] < 0 || $edit['y'] > 100
+                            || $hasBaseWidth !== $hasBaseHeight
+                            || ($hasBaseWidth && (! is_numeric($edit['base_width']) || ! is_numeric($edit['base_height'])
+                                || $edit['base_width'] < 1 || $edit['base_width'] > 5943600
+                                || $edit['base_height'] < 1 || $edit['base_height'] > 5943600))))) {
                     throw ValidationException::withMessages([$key => 'An embedded image has an invalid position.']);
                 }
                 $scale = $edit['scale'] ?? 100;
@@ -502,20 +517,29 @@ class QualityFormsController extends Controller
                 }
                 $embeddedChanges[$part][$hash] = ($edit['removed'] ?? false)
                     ? ['removed' => true]
-                    : ['x' => (float) $edit['x'], 'y' => (float) $edit['y'], 'scale' => (float) $scale];
+                    : [
+                        'x' => (float) $edit['x'],
+                        'y' => (float) $edit['y'],
+                        'scale' => (float) $scale,
+                        'positioned' => filter_var($edit['positioned'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                        ...($hasBaseWidth ? [
+                            'base_width' => (int) $edit['base_width'],
+                            'base_height' => (int) $edit['base_height'],
+                        ] : []),
+                    ];
             }
         }
         $documentId = $validated['mode'] === 'file' ? (int) $validated['document'] : null;
         $shared = QualityFormTemplate::current();
-        $file = $documentId ? QualityFormTemplate::current($documentId) : null;
+        $fileTemplate = $documentId ? QualityFormTemplate::current($documentId) : null;
         $previous = $documentId
-            ? QualityFormTemplate::effectiveSettings($shared, $file, $documentId) ?? []
+            ? QualityFormTemplate::effectiveSettings($shared, $fileTemplate, $documentId) ?? []
             : $shared?->settings ?? [];
         $parts = $documentId ? array_keys(array_filter($validated['parts'] ?? [])) : ['header', 'footer'];
         $settings = [];
         if ($documentId && in_array('footer', $parts, true)) {
             $settings['document_fields'][$documentId] = array_replace(
-                $file?->settings['document_fields'][$documentId] ?? [],
+                $fileTemplate?->settings['document_fields'][$documentId] ?? [],
                 array_map(fn ($value) => $value ?? '', $validated['footer_fields'] ?? [])
             );
         }
@@ -547,119 +571,23 @@ class QualityFormsController extends Controller
         return [$settings, $uploads, $documentId];
     }
 
-    public function editFile(Request $request, QualityFormDocument $document, QualityFormWordEditor $editor)
-    {
-        abort_unless($this->canImport($request), 403);
-        abort_unless(extension_loaded('zip') && strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'docx', 422, 'Editing requires a .docx file.');
-        abort_unless(is_file($document->localPath()), 404);
-
-        $response = $this->previewFile($editor->copyDocument($document));
-        $response->headers->set('X-Quality-Form-Revision', (string) ($document->latestFileRevision?->id ?? 0));
-
-        return $response;
-    }
-
-    public function saveFile(Request $request, QualityFormDocument $document, QualityFormWordEditor $editor, QualityFormStorage $storage, QualityFormBrandedDrivePreview $drivePreviews)
-    {
-        abort_unless($this->canImport($request), 403);
-        abort_unless(extension_loaded('zip') && strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'docx', 422, 'Editing requires a .docx file.');
-        abort_if(strlen($request->getContent()) > 2000000, 413, 'The changes exceed the save limit.');
-        $input = json_decode($request->getContent(), true);
-        abort_unless(is_array($input), 422, 'Invalid document changes.');
-        $rules = [
-            'base_revision' => 'required|integer|min:0',
-            'paragraphs' => 'required|array|max:1000',
-            'paragraphs.*' => 'required|array:index,align,segments,remove,following',
-            'paragraphs.*.index' => 'required|integer|min:0|distinct',
-            'paragraphs.*.remove' => 'sometimes|accepted',
-            'paragraphs.*.following' => 'sometimes|array|max:100',
-            'paragraphs.*.following.*' => 'required|array:align,segments',
-        ];
-        foreach (['paragraphs.*', 'paragraphs.*.following.*'] as $prefix) {
-            $rules += [
-                "$prefix.align" => 'sometimes|in:left,center,right,both',
-                "$prefix.segments" => 'array|max:1000',
-                "$prefix.segments.*" => 'required|array:text,run,origin,bold,italic,underline,size,color,font',
-                "$prefix.segments.*.text" => 'present|string|max:100000',
-                "$prefix.segments.*.run" => 'sometimes|integer|min:0',
-                "$prefix.segments.*.origin" => 'sometimes|integer|min:0',
-                "$prefix.segments.*.bold" => 'sometimes|boolean',
-                "$prefix.segments.*.italic" => 'sometimes|boolean',
-                "$prefix.segments.*.underline" => 'sometimes|boolean',
-                "$prefix.segments.*.size" => 'sometimes|integer|between:12,144',
-                "$prefix.segments.*.color" => 'sometimes|regex:/\A[0-9a-fA-F]{6}\z/',
-                "$prefix.segments.*.font" => ['sometimes', Rule::in(QualityFormWordEditor::FONTS)],
-            ];
-        }
-        $data = Validator::make($input, $rules)->validate();
-        foreach ($data['paragraphs'] as $change) {
-            abort_unless(!empty($change['remove']) || isset($change['segments']), 422, 'The paragraph changes are incomplete.');
-            foreach ($change['following'] ?? [] as $following) {
-                abort_unless(isset($following['segments']), 422, 'The new paragraph is incomplete.');
-            }
-        }
-        $disk = Storage::disk('local');
-        $path = 'quality-forms/revisions/'.Str::uuid().'.docx';
-        $written = false;
-
-        try {
-            $revision = DB::transaction(function () use ($document, $request, $editor, $data, $disk, $storage, &$path, &$written) {
-                $locked = QualityFormDocument::query()->lockForUpdate()->findOrFail($document->id);
-                abort_if((int) $data['base_revision'] !== ($locked->latestFileRevision?->id ?? 0), 409, 'A newer revision was saved. Reopen the file before editing it again.');
-                abort_unless(is_file($locked->localPath()), 404);
-                $temporary = $editor->copyDocument($locked, $data['paragraphs']);
-                $stream = null;
-                try {
-                    $stream = fopen($temporary, 'rb');
-                    abort_unless($stream, 500, 'The Word revision could not be saved.');
-                    if ($storage->driveId($locked->storage_path) !== null) {
-                        $path = $storage->upload($stream, $locked->filename, (string) $locked->office_code);
-                    } else {
-                        abort_unless($disk->put($path, $stream, ['visibility' => 'private']), 500, 'The Word revision could not be saved.');
-                    }
-                    $written = true;
-                    $revision = $locked->latestFileRevision()->create(['saved_by' => $request->user()->getAuthIdentifier(), 'storage_path' => $path]);
-                    $locked->setRelation('latestFileRevision', $revision);
-                    $storage->syncCatalog($locked);
-
-                    return $revision;
-                } finally {
-                    if (is_resource($stream)) {
-                        fclose($stream);
-                    }
-                    unlink($temporary);
-                }
-            });
-        } catch (\Throwable $exception) {
-            if ($written) {
-                if ($storage->driveId($path) !== null) {
-                    $storage->discard($path);
-                } else {
-                    $disk->delete($path);
-                }
-            }
-            throw $exception;
-        }
-
-        $document->unsetRelation('latestFileRevision');
-        $document->load('latestFileRevision');
-        $drivePreviews->dispatch($document);
-
-        return response()->json(['revision' => $revision->id]);
-    }
-
     public function download(Request $request, QualityFormDocument $document, QualityFormBranding $branding)
     {
         abort_unless($this->canImport($request), 403);
         $effective = $branding->effectivePath($document);
         abort_unless(is_file($effective), 404);
+        $temporary = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'docx'
+            && QualityFormTemplate::effectiveSettings(
+                QualityFormTemplate::current(), QualityFormTemplate::current($document->id), $document->id
+            ) !== null;
+        $document->increment('download_count');
 
         $headers = [
             'Content-Type' => 'application/octet-stream',
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ];
-        return response()->download($effective, $document->filename, $headers);
+        return response()->download($effective, $document->filename, $headers)->deleteFileAfterSend($temporary);
     }
 
     public function downloadWord(Request $request, QualityFormDocument $document, QualityFormPdfToWord $converter)
@@ -670,6 +598,7 @@ class QualityFormsController extends Controller
         abort_unless(is_file($path), 404);
 
         $word = $converter->convert($path);
+        $document->increment('download_count');
         $filename = pathinfo($document->filename, PATHINFO_FILENAME).'.docx';
 
         return response()->download($word, $filename, [
@@ -677,18 +606,6 @@ class QualityFormsController extends Controller
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
         ])->deleteFileAfterSend();
-    }
-
-    public function brandedDrivePreview(Request $request, QualityFormDocument $document, QualityFormBrandedDrivePreview $previews)
-    {
-        abort_unless($this->canImport($request), 403);
-        abort_unless(strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'docx', 404);
-        $id = $previews->driveId($document);
-
-        return response()->json([
-            'ready' => $id !== null,
-            'url' => $id ? 'https://drive.google.com/file/d/'.$id.'/preview' : null,
-        ], $id ? 200 : 202, ['Cache-Control' => 'no-store']);
     }
 
     public function updateStatus(Request $request, QualityFormDocument $document, QualityFormStorage $storage)
@@ -710,13 +627,104 @@ class QualityFormsController extends Controller
     public function destroy(Request $request, QualityFormDocument $document, QualityFormStorage $storage)
     {
         abort_unless($this->canImport($request), 403);
-        DB::transaction(function () use ($document, $storage) {
-            $document->delete();
-            $storage->syncCatalog($document);
-        });
+        $locations = collect([$document->storage_path])
+            ->merge($document->latestFileRevision()->pluck('storage_path'))
+            ->merge(DB::connection('qams_warehouse')->table('quality_form_document_catalog')
+                ->where('document_id', $document->id)
+                ->get(['drive_file_id', 'current_drive_file_id', 'branded_drive_file_id'])
+                ->flatMap(fn ($entry) => collect([$entry->drive_file_id, $entry->current_drive_file_id, $entry->branded_drive_file_id])
+                    ->filter(fn ($id) => is_string($id) && $id !== '')
+                    ->map(fn ($id) => str_starts_with($id, 'drive:') ? $id : 'drive:'.$id)))
+            ->filter(fn ($location) => is_string($location) && $location !== '')
+            ->unique()
+            ->values();
+
+        try {
+            foreach ($locations as $location) {
+                $storage->discard($location);
+            }
+            DB::transaction(function () use ($document, $storage) {
+                $document->delete();
+                $storage->syncCatalog($document);
+            });
+        } catch (Throwable $exception) {
+            report($exception);
+            if ($request->expectsJson()) {
+                return response()->json(['message' => 'The form could not be fully deleted from Google Drive and the library.'], 502);
+            }
+            throw $exception;
+        }
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => 'The form was moved to Google Drive trash and soft-deleted from the library.',
+                'redirect' => route('quality-forms', $request->only('office', 'status', 'search')),
+            ]);
+        }
 
         return to_route('quality-forms', $request->only('office', 'status', 'search'))
-            ->with('quality_forms_deleted', 'Form removed from the library.');
+            ->with('quality_forms_deleted', 'Form moved to Google Drive trash and removed from the active library.');
+    }
+
+    public function destroyAll(Request $request, QualityFormStorage $storage)
+    {
+        abort_unless($this->canImport($request), 403);
+
+        $documents = QualityFormDocument::withTrashed()->with('latestFileRevision')->get();
+        $catalog = DB::connection('qams_warehouse')->table('quality_form_document_catalog')
+            ->get(['drive_file_id', 'current_drive_file_id', 'branded_drive_file_id']);
+        $locations = $documents->pluck('storage_path')
+            ->merge(DB::table('quality_form_file_revisions')
+                ->whereIn('quality_form_document_id', $documents->modelKeys())
+                ->pluck('storage_path'))
+            ->merge($catalog->flatMap(fn ($entry) => collect([
+            $entry->drive_file_id,
+            $entry->current_drive_file_id,
+            $entry->branded_drive_file_id,
+        ])->filter(fn ($id) => is_string($id) && $id !== '')
+            ->map(fn ($id) => str_starts_with($id, 'drive:') ? $id : 'drive:'.$id)))
+            ->filter(fn ($location) => is_string($location) && $location !== '')
+            ->unique()
+            ->values();
+
+        try {
+            foreach ($locations as $location) {
+                if ($storage->driveId($location) !== null) {
+                    $storage->discard($location);
+                } else {
+                    Storage::disk('local')->delete($location);
+                }
+            }
+
+            DB::connection('qams_warehouse')->transaction(function () {
+                DB::connection('qams_warehouse')->table('quality_form_document_catalog')->delete();
+            });
+            DB::transaction(function () use ($documents) {
+                foreach ($documents as $document) {
+                    $document->forceDelete();
+                }
+            });
+        } catch (Throwable $exception) {
+            report($exception);
+            $message = 'Quality Forms could not all be removed from Google Drive and the databases. Some Google Drive files may already be in trash; retry to finish cleanup.';
+
+            if ($request->expectsJson()) {
+                return response()->json(['message' => $message], 502);
+            }
+
+            throw $exception;
+        }
+
+        $message = sprintf(
+            '%s Quality Form record(s) were permanently removed from the databases; their Google Drive files were moved to trash.',
+            number_format($documents->count())
+        );
+
+        if ($request->expectsJson()) {
+            return response()->json(['message' => $message, 'redirect' => route('quality-forms')]);
+        }
+
+        return to_route('quality-forms')->with('quality_forms_deleted', $message);
     }
 
     private function canImport(Request $request): bool

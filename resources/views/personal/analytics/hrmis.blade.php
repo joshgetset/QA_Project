@@ -2,8 +2,8 @@
     <p class="alert alert-secondary mb-0">HRMIS warehouse data is unavailable.</p>
 @else
     <div data-hrmis-analytics>
-        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-12">
-            <form class="d-flex flex-wrap gap-3" method="get" data-hrmis-filters>
+        <div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-12" @if (($dashboardPanel ?? false)) data-local-analytics-filters @endif>
+            <form class="d-flex flex-wrap gap-3" method="get" action="{{ ($dashboardPanel ?? false) ? route('dashboard.analytics-panel', ['system' => 'human-resources']) : url()->current() }}" data-hrmis-filters @if ($dashboardPanel ?? false) data-analytics-panel-form @endif>
                 <div>
                     <label class="form-label qams-ces-filter-label" for="hrmis-campus">
                         <i class="icon-base ri ri-building-2-line me-1" aria-hidden="true"></i>Campus
@@ -28,8 +28,12 @@
             </form>
         </div>
 
-        <section class="row row-cols-1 row-cols-sm-2 row-cols-xl-4 g-3" aria-label="Employee totals">
+        <section @class(['row g-3', 'row-cols-1 row-cols-sm-3' => ($dashboardPanel ?? false), 'row-cols-1 row-cols-sm-2 row-cols-xl-4' => !($dashboardPanel ?? false)]) aria-label="Employee totals">
             @foreach ($hrmisAnalytics['summary'] as $metric)
+                @if (($dashboardPanel ?? false) && $loop->first)
+                    <span class="visually-hidden" data-filtered-metric="human-resources" data-value="{{ $metric['total'] }}"></span>
+                @endif
+                @continue(($dashboardPanel ?? false) && $loop->first)
                 <div class="col">
                     <article @class(['card qams-summary-card qams-analytics-summary-card h-100', 'qams-analytics-summary-primary' => $loop->first])>
                         <div class="card-body">

@@ -235,6 +235,10 @@ html:has(#layout-navbar) {
   color: var(--bs-menu-active-color);
 }
 
+.menu-item.active > .menu-link.menu-active-route.menu-toggle::after {
+  background-color: #fff;
+}
+
 @media (max-width: 767.98px) {
   .qams-pillar-selector {
     margin-right: 0.5rem !important;

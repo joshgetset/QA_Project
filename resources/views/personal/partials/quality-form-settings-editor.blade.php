@@ -2,6 +2,9 @@
 @if ($selected && $sections === null)
     <p class="text-body-secondary">This document could not be previewed.</p>
 @endif
+@if ($mode === 'all' && $sections === null)
+    <p class="text-body-secondary">The QF header/footer sample could not be loaded from Google Drive. The editor will use the next available QF document when it can be reached.</p>
+@endif
 
 <form data-quality-settings-form="{{ $mode }}" data-settings-document="{{ $selected?->id }}" method="POST" action="{{ route('quality-forms.template.publish') }}" enctype="multipart/form-data">
     @csrf
@@ -28,7 +31,7 @@
                 ));
             @endphp
             <div class="col-12">
-                <fieldset class="card" data-quality-image-editor="{{ $key }}" @if ($mode === 'file') data-file-header-footer @endif>
+                <fieldset class="card" data-quality-image-editor="{{ $key }}" data-preview-image="{{ $publishedImages[$key] ?? '' }}" @if ($mode === 'file') data-file-header-footer @endif>
                     <div class="card-body">
                         <legend class="h5 qams-ces-section-title fw-bold mb-3">{{ $label }}</legend>
                         @if ($mode === 'file')
@@ -65,8 +68,17 @@
                                 <button type="button" class="btn btn-sm btn-outline-danger" data-remove-embedded>Remove selected logo</button>
                             </div>
                         </div>
+                        <div class="mb-2" data-image-size-controls hidden>
+                            <label for="{{ $key }}-image-scale" class="form-label qams-ces-filter-label">Uploaded image size</label>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <input type="range" class="form-range w-auto flex-grow-1" id="{{ $key }}-image-scale" name="{{ $key }}_image_scale"
+                                    min="25" max="200" value="{{ old($key.'_image_scale', $settings['image']['scale'] ?? 100) }}" data-image-scale>
+                                <output for="{{ $key }}-image-scale" data-image-scale-value>{{ old($key.'_image_scale', $settings['image']['scale'] ?? 100) }}%</output>
+                                <button type="button" class="btn btn-sm btn-outline-danger" data-remove-image>Remove uploaded image</button>
+                            </div>
+                        </div>
                         <input type="hidden" name="{{ $key }}_embedded_images"
-                            value="{{ old($key.'_embedded_images', json_encode((object) ($settings['embedded_images'] ?? []))) }}" data-embedded-edits>
+                            value="{{ json_encode((object) ($settings['embedded_images'] ?? [])) }}" data-embedded-edits>
                         @if ($mode === 'file' && count($variants) > 1)
                             <details class="mb-3">
                                 <summary class="small">Other variants in this form</summary>
@@ -82,15 +94,6 @@
                             <input type="file" class="form-control" id="{{ $key }}-image" name="{{ $key }}_image" accept="image/png,image/jpeg"
                                 aria-describedby="{{ $key }}-image-help" data-image-input>
                             <div class="form-text" id="{{ $key }}-image-help">Choose a PNG or JPEG up to 2 MB. Drag it in the preview or use the arrow keys to move it.</div>
-                            <button type="button" class="btn btn-sm btn-outline-danger mt-2 d-none" data-remove-image>Remove image</button>
-                            <div class="mt-3" data-image-size-controls hidden>
-                                <label for="{{ $key }}-image-scale" class="form-label qams-ces-filter-label">{{ $label }} image size</label>
-                                <div class="d-flex align-items-center gap-2">
-                                    <input type="range" class="form-range" id="{{ $key }}-image-scale" name="{{ $key }}_image_scale"
-                                        min="25" max="200" value="{{ old($key.'_image_scale', $settings['image']['scale'] ?? 100) }}" data-image-scale>
-                                    <output for="{{ $key }}-image-scale" data-image-scale-value>{{ old($key.'_image_scale', $settings['image']['scale'] ?? 100) }}%</output>
-                                </div>
-                            </div>
                             <input type="hidden" name="{{ $key }}_image_x" value="{{ old($key.'_image_x', $settings['image']['x'] ?? 50) }}" data-image-x>
                             <input type="hidden" name="{{ $key }}_image_y" value="{{ old($key.'_image_y', $settings['image']['y'] ?? 0) }}" data-image-y>
                             <input type="hidden" name="{{ $key }}_remove_image" value="{{ old($key.'_remove_image', 0) }}" data-image-removed>
@@ -130,10 +133,10 @@
             </div>
         @endforeach
     </div>
-    <div class="d-flex flex-wrap gap-2">
+    <div class="d-flex flex-wrap justify-content-end gap-2">
         @if ($mode === 'all')
             <button type="button" class="btn btn-outline-primary"
-                data-bs-toggle="modal" data-bs-target="#quality-form-preview" data-preview-draft data-preview-layout
+                data-bs-toggle="modal" data-bs-target="#quality-form-preview" data-preview-draft
                 data-preview-url="{{ route('quality-forms.template.preview') }}"
                 data-preview-name="Blank form">Preview</button>
         @else

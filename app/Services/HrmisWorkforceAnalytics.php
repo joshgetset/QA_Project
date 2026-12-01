@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Cache;
 
 class HrmisWorkforceAnalytics
 {
@@ -47,7 +48,19 @@ class HrmisWorkforceAnalytics
         ...self::HIGHER_EDUCATION,
     ];
 
-    public function get(?int $campusId = null, ?int $year = null): ?array
+    public function get(int|string|null $campusId = null, ?int $year = null): ?array
+    {
+        $warehouse = DB::connection('qams_warehouse');
+        $latestRunId = $warehouse->table('hrmis_warehouse_sync_runs')
+            ->where('status', 'succeeded')
+            ->max('id');
+        // Key by the latest successful snapshot so a new sync gets fresh analytics immediately.
+        $cacheKey = 'hrmis:workforce:'.hash('sha256', serialize([$latestRunId, $campusId, $year]));
+
+        return Cache::remember($cacheKey, now()->addMinutes(10), fn () => $this->calculate($campusId, $year));
+    }
+
+    private function calculate(int|string|null $campusId = null, ?int $year = null): ?array
     {
         $warehouse = DB::connection('qams_warehouse');
         $runs = $warehouse->table('hrmis_warehouse_sync_runs')->where('status', 'succeeded');
@@ -78,7 +91,13 @@ class HrmisWorkforceAnalytics
         $campuses = (clone $facts)
             ->distinct()
             ->orderBy('campus.source_campus_label')
-            ->get(['campus.id', 'campus.source_campus_label']);
+            ->get(['campus.id', 'campus.source_campus_id', 'campus.source_campus_label']);
+        if (is_string($campusId)) {
+            $sourceCampusId = array_search($campusId, config('hrmis.campus_codes', []), true);
+            $campusId = $sourceCampusId === false
+                ? null
+                : (int) ($campuses->firstWhere('source_campus_id', $sourceCampusId)->id ?? 0);
+        }
         $campusId = $campuses->contains(fn ($campus) => (int) $campus->id === $campusId) ? $campusId : null;
 
         $flags = [

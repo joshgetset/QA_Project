@@ -4,9 +4,7 @@ namespace App\Services;
 
 use App\Models\QualityFormDocument;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 use Throwable;
@@ -18,6 +16,10 @@ class QualityFormImport
 
     public const MAX_UPLOAD_KIB = 102400;
 
+    public const MAX_SELECTED_FILES = 100;
+
+    public const MAX_FILES_PER_REQUEST = 20;
+
     private const DOCUMENT_EXTENSIONS = ['doc', 'docx', 'pdf'];
 
     private const MAX_ENTRIES = 2000;
@@ -28,7 +30,7 @@ class QualityFormImport
 
     private const DRIVE_FILE_TIMEOUT_SECONDS = 480;
 
-    public function importFile(UploadedFile $file, int $userId, string $officeCode): string
+    public function importFile(UploadedFile $file, int $userId, string $officeCode, ?string $batchId = null): string
     {
         $size = $file->getSize();
         if ($size === false || $size > self::MAX_DOCUMENT_BYTES) {
@@ -41,11 +43,12 @@ class QualityFormImport
             null,
             $size,
             $userId,
-            $officeCode
+            $officeCode,
+            $batchId
         );
     }
 
-    public function import(UploadedFile $file, int $userId, string $officeCode, ?callable $progress = null): array
+    public function import(UploadedFile $file, int $userId, string $officeCode, ?callable $progress = null, ?string $batchId = null): array
     {
         $archive = new ZipArchive();
         if ($archive->open($file->getPathname(), ZipArchive::RDONLY) !== true) {
@@ -70,7 +73,7 @@ class QualityFormImport
 
                 $progress && $progress(['type' => 'file', 'id' => $index, 'name' => $entry['name'], 'status' => 'uploading']);
                 try {
-                    $result = $this->importEntry($archive, $index, $entry, $userId, $officeCode);
+                    $result = $this->importEntry($archive, $index, $entry, $userId, $officeCode, $batchId);
                 } catch (Throwable $exception) {
                     report($exception);
                     $result = 'failed';
@@ -101,7 +104,7 @@ class QualityFormImport
         }
     }
 
-    private function importEntry(ZipArchive $archive, int $index, array $entry, int $userId, string $officeCode): string
+    private function importEntry(ZipArchive $archive, int $index, array $entry, int $userId, string $officeCode, ?string $batchId): string
     {
         $relativePath = str_replace('\\', '/', $entry['name']);
         $filename = basename($relativePath);
@@ -133,7 +136,7 @@ class QualityFormImport
                 return 'skipped';
             }
 
-            return $this->importDocument($localPath, $filename, $folder === '.' ? null : $folder, $size, $userId, $officeCode);
+            return $this->importDocument($localPath, $filename, $folder === '.' ? null : $folder, $size, $userId, $officeCode, $batchId);
         } finally {
             fclose($input);
             if (is_resource($temporary)) {
@@ -142,7 +145,7 @@ class QualityFormImport
         }
     }
 
-    private function importDocument(string $localPath, string $filename, ?string $folder, int $size, int $userId, string $officeCode): string
+    private function importDocument(string $localPath, string $filename, ?string $folder, int $size, int $userId, string $officeCode, ?string $batchId): string
     {
         if ($this->storage->usesDrive() && (int) ini_get('max_execution_time') > 0) {
             // PHP on Windows counts remote transfer time toward the request timeout.
@@ -171,13 +174,14 @@ class QualityFormImport
         }
 
         try {
-            $result = $this->storeDocument($stream, $extension, [
+            $result = $this->storeDocument($stream, [
                 'filename' => $filename,
                 'source_folder' => $folder,
                 'sha256' => $hash,
                 'size' => $size,
                 'imported_by' => $userId,
                 'office_code' => $officeCode,
+                'import_batch_id' => $batchId,
             ]);
             return $result;
         } finally {
@@ -214,48 +218,13 @@ class QualityFormImport
         }
     }
 
-    private function storeDocument($stream, string $extension, array $attributes): string
+    private function storeDocument($stream, array $attributes): string
     {
-        if ($this->storage->usesDrive()) {
-            return $this->storeInDrive($stream, $attributes);
+        if (! $this->storage->usesDrive()) {
+            throw new RuntimeException('Google Drive is not configured. No local copy was saved.');
         }
 
-        $disk = Storage::disk('local');
-        $path = 'quality-forms/'.Str::uuid().'.'.$extension;
-        if (! $disk->put($path, $stream, ['visibility' => 'private'])) {
-            throw new RuntimeException('Unable to save the Quality Form document.');
-        }
-
-        try {
-            $document = QualityFormDocument::withTrashed()->createOrFirst(
-                ['sha256' => $attributes['sha256']],
-                [...$attributes, 'storage_path' => $path]
-            );
-            if ($document->wasRecentlyCreated) {
-                return 'imported';
-            }
-            if ($document->trashed()) {
-                $storagePath = $disk->exists($document->storage_path) ? $document->storage_path : $path;
-                $restored = QualityFormDocument::onlyTrashed()->whereKey($document->id)->update([
-                    ...$attributes,
-                    'storage_path' => $storagePath,
-                    'deleted_at' => null,
-                ]);
-                if ($restored) {
-                    if ($storagePath !== $path) {
-                        $disk->delete($path);
-                    }
-                    return 'imported';
-                }
-            }
-        } catch (Throwable $exception) {
-            $disk->delete($path);
-            throw $exception;
-        }
-
-        $disk->delete($path);
-
-        return 'duplicates';
+        return $this->storeInDrive($stream, $attributes);
     }
 
     private function storeInDrive($stream, array $attributes): string

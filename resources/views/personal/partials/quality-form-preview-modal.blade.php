@@ -9,12 +9,6 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body" data-preview-content aria-live="polite"></div>
-            @if ($showLayoutOption ?? false)
-                <div class="modal-footer" data-preview-layout-controls hidden>
-                    <span class="small text-body-secondary me-auto" data-preview-layout-status role="status"></span>
-                    <button type="button" class="btn btn-outline-primary" data-preview-render-pdf>Render PDF Layout</button>
-                </div>
-            @endif
         </div>
     </div>
 </div>

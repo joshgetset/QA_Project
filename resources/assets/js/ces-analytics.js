@@ -4,10 +4,8 @@ import { animateNumber } from './system-number-animation.js';
 const analyticsView = document.querySelector('[data-ces-analytics]');
 
 if (analyticsView) {
-  const analytics = JSON.parse(analyticsView.querySelector('[data-ces-analytics-data]').textContent);
   const statusElement = analyticsView.querySelector('[data-ces-analytics-status]');
   const numberFormat = new Intl.NumberFormat();
-  const cardsView = analyticsView.querySelector('[data-ces-demographic-cards]');
   const overviewView = analyticsView.querySelector('[data-ces-demographic-overview]');
   const overviewTitle = analyticsView.querySelector('[data-ces-overview-title]');
   const overviewChartElement = analyticsView.querySelector('[data-ces-overview-chart]');
@@ -34,73 +32,6 @@ if (analyticsView) {
   let enrollmentTrendChart;
   let requestController;
   let enrolledStudents = 0;
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const percentageFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
-  const demographics = new Map(
-    analytics.demographics
-      .filter(metric => metric.display === 'gender')
-      .map(metric => {
-        const element = analyticsView.querySelector(`[data-ces-demographic-chart="${metric.key}"]`);
-        return [metric.key, { element, label: element.getAttribute('aria-label'), series: null, chart: null }];
-      })
-  );
-
-  const destroyDemographicDonut = demographic => {
-    demographic.chart?.destroy();
-    demographic.chart = null;
-  };
-
-  const renderDemographicDonut = demographic => {
-    if (cardsView.hidden) return;
-    if (!demographic.series) {
-      destroyDemographicDonut(demographic);
-      return;
-    }
-
-    const animate = !reducedMotion.matches;
-    if (demographic.chart) {
-      demographic.chart.updateSeries(demographic.series, animate);
-      return;
-    }
-
-    demographic.chart = new SystemDashboardChart(demographic.element, {
-      chart: {
-        type: 'donut',
-        width: 216,
-        height: 216,
-        sparkline: { enabled: true },
-        toolbar: { show: false },
-        animations: { enabled: animate, speed: 650, dynamicAnimation: { enabled: animate, speed: 450 } },
-        parentHeightOffset: 0
-      },
-      series: demographic.series,
-      labels: ['Male', 'Female'],
-      colors: ['#696cff', '#ff6f91'],
-      stroke: { width: 0 },
-      dataLabels: {
-        enabled: true,
-        formatter: value => percentageFormat.format(value) + '%',
-        style: { fontSize: '12px', fontWeight: 700, colors: ['#fff'] },
-        dropShadow: { enabled: false }
-      },
-      legend: { show: false },
-      plotOptions: {
-        pie: {
-          expandOnClick: true,
-          customScale: 0.88,
-          donut: { size: '50%' }
-        }
-      },
-      states: { active: { filter: { type: 'none' } } },
-      tooltip: {
-        enabled: true,
-        cssClass: 'qams-ces-demographic-tooltip',
-        y: { formatter: value => `${numberFormat.format(value)} students` }
-      }
-    });
-    demographic.chart.render();
-  };
-
   const selectedFilters = () =>
     selectors.reduce((filters, select) => {
       filters[select.dataset.cesFilter] = select.value;
@@ -138,55 +69,25 @@ if (analyticsView) {
     });
     const enrolledMetric = metrics.find(metric => metric.key === 'total-enrolled-students');
     enrolledStudents = enrolledMetric ? enrolledMetric.value : 0;
+    analyticsView.closest('[data-qams-dashboard]')?.dispatchEvent(
+      new CustomEvent('qams:filtered-metric', {
+        detail: { key: 'system-17', value: enrolledMetric?.value ?? null }
+      })
+    );
   };
 
   const renderDemographics = metrics => {
     overviewMetrics = metrics.filter(metric => !metric.financial);
-    overviewMetrics.forEach(metric => {
-      const card = cardsView.querySelector('[data-ces-demographic-card="' + metric.key + '"]');
-      const count = card.querySelector('[data-ces-demographic-count]');
-      const total = metric.available ? Number(metric.total) : 0;
-      const male = Number(metric.male || 0);
-      const female = Number(metric.female || 0);
-      const demographic = demographics.get(metric.key);
-      const hasBreakdown = Boolean(demographic && total && (male || female));
-      const fallbackLabel = card.querySelector('[data-ces-demographic-empty-label]');
-      const fallbackRing = card.querySelector('[data-ces-demographic-empty]');
-
-      count.hidden = total === 0;
-      animateNumber(count.querySelector('[data-ces-demographic-total]'), numberFormat.format(total));
-      fallbackLabel.hidden = hasBreakdown;
-      fallbackLabel.textContent = total > 0 ? 'Student records' : 'No Student Record';
-      fallbackRing.hidden = hasBreakdown;
-
-      if (demographic) {
-        const { element } = demographic;
-        demographic.series = hasBreakdown ? [male, female] : null;
-        element.hidden = !hasBreakdown;
-        card.querySelector('[data-ces-gender-values]').hidden = !hasBreakdown;
-        if (hasBreakdown) {
-          animateNumber(card.querySelector('[data-ces-male]'), numberFormat.format(male));
-          animateNumber(card.querySelector('[data-ces-female]'), numberFormat.format(female));
-          element.setAttribute('aria-label',
-            demographic.label + ': ' + numberFormat.format(male) + ' male, ' +
-            numberFormat.format(female) + ' female');
-        }
-        renderDemographicDonut(demographic);
-      }
-    });
-
     animateNumber(
       overviewTitle,
       `Student counts per group — ${numberFormat.format(enrolledStudents)} enrolled students`
     );
-
     if (overviewChart) {
       overviewChart.destroy();
       overviewChart = undefined;
     }
-    if (!overviewView.hidden) requestAnimationFrame(renderOverviewChart);
+    requestAnimationFrame(renderOverviewChart);
   };
-
   const renderFinancialChart = ({ metrics, aidBreakdown }) => {
     const aid = metrics.find(metric => metric.key === 'financial-aid-recipients');
     const income = metrics.find(metric => metric.key === 'household-income');
@@ -423,6 +324,11 @@ if (analyticsView) {
 
   const renderAnalytics = payload => {
     populateFilters(payload);
+    if (analyticsView.dataset.dashboardPanel === 'true') {
+      analyticsView.closest('[data-qams-dashboard]')?.dispatchEvent(
+        new CustomEvent('qams:dashboard-year-options', { detail: payload.filters.year || [] })
+      );
+    }
     renderSummary(payload.summary);
     renderStudentGender(payload.student_gender ?? null);
     renderEnrollmentTrend(payload.enrollment_trend ?? [], payload.selected.semester);
@@ -463,6 +369,9 @@ if (analyticsView) {
     } catch (error) {
       if (error.name === 'AbortError') return;
 
+      analyticsView.closest('[data-qams-dashboard]')?.dispatchEvent(
+        new CustomEvent('qams:filtered-metric', { detail: { key: 'system-17', value: null } })
+      );
       financialLoading.hidden = true;
       if (!studentGenderChart) studentGenderStatus.textContent = 'Student gender data is unavailable.';
       if (!enrollmentTrendChart) trendStatus.textContent = 'Enrollment history is unavailable.';
@@ -539,33 +448,6 @@ if (analyticsView) {
     overviewChart.render();
   };
 
-  analyticsView.querySelectorAll('[data-ces-view]').forEach(button => {
-    button.addEventListener('click', () => {
-      const showChart = button.dataset.cesView === 'chart';
-      if (cardsView.hidden === showChart) return;
-
-      cardsView.hidden = showChart;
-      overviewView.hidden = !showChart;
-      if (!showChart && overviewChart) {
-        overviewChart.destroy();
-        overviewChart = undefined;
-      }
-      analyticsView.querySelectorAll('[data-ces-view]').forEach(viewButton => {
-        const isActive = viewButton === button;
-
-        viewButton.classList.toggle('active', isActive);
-        viewButton.setAttribute('aria-pressed', String(isActive));
-      });
-
-      if (showChart) {
-        demographics.forEach(destroyDemographicDonut);
-        requestAnimationFrame(renderOverviewChart);
-      } else {
-        requestAnimationFrame(() => demographics.forEach(renderDemographicDonut));
-      }
-    });
-  });
-
   selectors.forEach(select => {
     select.addEventListener('change', () => {
       if (select.dataset.cesFilter === 'campus') {
@@ -582,6 +464,20 @@ if (analyticsView) {
       refreshAnalytics();
     });
   });
+
+  if (analyticsView.dataset.dashboardPanel === 'true') {
+    analyticsView.querySelector('[data-ces-filter="campus"]').value = analyticsView.dataset.dashboardCampus || '';
+    analyticsView.querySelector('[data-ces-filter="year"]').value = analyticsView.dataset.dashboardYear || '';
+    analyticsView.addEventListener('qams:dashboard-filters-changed', event => {
+      const { campus = '', year = '' } = event.detail || {};
+      analyticsView.querySelector('[data-ces-filter="campus"]').value = campus;
+      analyticsView.querySelector('[data-ces-filter="year"]').value = year;
+      analyticsView.querySelector('[data-ces-filter="college"]').value = '';
+      analyticsView.querySelector('[data-ces-filter="program"]').value = '';
+      analyticsView.querySelector('[data-ces-filter="semester"]').value = '';
+      refreshAnalytics();
+    });
+  }
 
   refreshAnalytics();
 }

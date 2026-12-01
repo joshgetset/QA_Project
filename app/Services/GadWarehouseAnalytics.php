@@ -5,6 +5,7 @@ namespace App\Services;
 use Illuminate\Database\Connection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 class GadWarehouseAnalytics
@@ -15,27 +16,54 @@ class GadWarehouseAnalytics
     public function overview(): ?array
     {
         $warehouse = DB::connection('qams_warehouse');
+        $updatedAt = $this->lastPublishedAt($warehouse);
+        if ($updatedAt === null) {
+            return null;
+        }
+        $cacheKey = 'gad:overview:'.hash('sha256', $updatedAt);
 
-        return $warehouse->transaction(function () use ($warehouse): ?array {
-            $updatedAt = $this->lastPublishedAt($warehouse);
-            if ($updatedAt === null) {
-                return null;
-            }
+        return Cache::remember($cacheKey, now()->addMinutes(10), function () use ($warehouse, $updatedAt): array {
+            return $warehouse->transaction(function () use ($warehouse, $updatedAt): array {
+                $total = $warehouse->table('gad_f_proposal')->where('is_submitted', true)
+                    ->whereBetween('hgdg_score', self::RESPONSIVE_SCORE_RANGE)->count();
 
-            $total = $warehouse->table('gad_f_proposal')->where('is_submitted', true)
-                ->whereBetween('hgdg_score', self::RESPONSIVE_SCORE_RANGE)->count();
-
-            return [
-                'source' => 'cached',
-                'source_label' => 'Warehouse snapshot',
-                'summary' => 'Submitted proposals with an HGDG score of 15 to 20.',
-                'updated_at' => $updatedAt,
-                'metrics' => [['label' => 'Total Gender Responsive Proposals', 'value' => number_format($total)]],
-            ];
+                return [
+                    'source' => 'cached',
+                    'source_label' => 'Warehouse snapshot',
+                    'summary' => 'Submitted proposals with an HGDG score of 15 to 20.',
+                    'updated_at' => $updatedAt,
+                    'metrics' => [['label' => 'Total Gender Responsive Proposals', 'value' => number_format($total)]],
+                ];
+            });
         });
     }
 
     public function get(array $filters): ?array
+    {
+        $warehouse = DB::connection('qams_warehouse');
+        if (! $warehouse->getSchemaBuilder()->hasTable('gad_warehouse_sync_runs')) {
+            return null;
+        }
+        $latestRun = $warehouse->table('gad_warehouse_sync_runs')
+            ->orderByDesc('id')
+            ->first(['id', 'completed_at']);
+        if ($latestRun === null || $latestRun->completed_at === null) {
+            return null;
+        }
+
+        // Keep each filter and pagination state separate, and switch versions after a warehouse publish.
+        $cacheKey = 'gad:analytics:'.hash('sha256', serialize([
+            $latestRun->id,
+            $latestRun->completed_at,
+            $filters,
+            request()->url(),
+            request()->only(['proposal_page', 'accomplishment_page', 'proposal_search', 'proposal_status']),
+        ]));
+
+        return Cache::remember($cacheKey, now()->addMinutes(10), fn () => $this->calculate($filters));
+    }
+
+    private function calculate(array $filters): ?array
     {
         $warehouse = DB::connection('qams_warehouse');
 
@@ -52,7 +80,15 @@ class GadWarehouseAnalytics
             $year = $years->containsStrict($filters['year']) ? $filters['year'] : ($years->first() ?? now('Asia/Manila')->year);
             $month = $filters['month'];
             $campuses = $warehouse->table('gad_dim_campus')->orderBy('id')->pluck('name', 'id');
-            $campusId = $campuses->has($filters['campus']) ? $filters['campus'] : null;
+            $campusFilter = $filters['campus'];
+            if (is_string($campusFilter) && ! ctype_digit($campusFilter)) {
+                $configuredName = config("ces.campuses.{$campusFilter}.name");
+                $normalize = fn ($name) => mb_strtolower(preg_replace('/[^\pL\pN]+/u', '', (string) $name));
+                $campusFilter = $configuredName === null ? null : $campuses->search(
+                    fn ($name) => $normalize($name) === $normalize($configuredName)
+                );
+            }
+            $campusId = $campuses->has($campusFilter) ? $campusFilter : null;
             $departments = $campusId === null ? collect() : (clone $base)
                 ->join('gad_dim_department as d', 'd.id', '=', 'f.department_id')
                 ->where('f.campus_id', $campusId)->select('d.id', 'd.name')->distinct()->orderBy('d.name')->pluck('d.name', 'd.id');
@@ -112,10 +148,29 @@ class GadWarehouseAnalytics
                 ->join('gad_dim_proposal as p', 'p.id', '=', 'a.proposal_id')
                 ->orderByDesc('a.submitted_at')->orderByDesc('a.id')
                 ->paginate(10, ['a.*', 'p.reference', 'p.title'], 'accomplishment_page')->withQueryString();
+            $proposalSearch = trim((string) request('proposal_search', ''));
+            $proposalStatus = (string) request('proposal_status', '');
+            $proposalResults = $proposals->filter(function ($proposal) use ($proposalSearch, $proposalStatus): bool {
+                if ($proposalStatus !== '' && $proposal->outcome !== $proposalStatus) {
+                    return false;
+                }
+                if ($proposalSearch === '') {
+                    return true;
+                }
+
+                $needle = mb_strtolower($proposalSearch);
+                foreach ([$proposal->reference, $proposal->title, $proposal->department, $proposal->location] as $value) {
+                    if (str_contains(mb_strtolower((string) $value), $needle)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            })->values();
             $proposalPage = LengthAwarePaginator::resolveCurrentPage('proposal_page');
             $proposalsPerPage = 10;
             $proposalRows = new LengthAwarePaginator(
-                $proposals->forPage($proposalPage, $proposalsPerPage), $proposals->count(), $proposalsPerPage, $proposalPage,
+                $proposalResults->forPage($proposalPage, $proposalsPerPage), $proposalResults->count(), $proposalsPerPage, $proposalPage,
                 ['path' => LengthAwarePaginator::resolveCurrentPath(), 'pageName' => 'proposal_page']
             );
 

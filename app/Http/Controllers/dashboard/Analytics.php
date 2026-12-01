@@ -24,7 +24,6 @@ class Analytics extends Controller
     {
         return view('personal.dashboard', [
             'systems' => $this->systemData->snapshot(),
-            'universityPersonnel' => $this->universityPersonnel(),
             'categories' => config('qams.categories', []),
             'shortNames' => config('qams.short_names', []),
         ]);
@@ -37,6 +36,81 @@ class Analytics extends Controller
             'university_personnel' => $this->universityPersonnel(),
             'checked_at' => now()->toIso8601String(),
         ]);
+    }
+
+    public function analyticsPanel(
+        string $system,
+        Request $request,
+        StudentTeacherRatio $ratios,
+        GadWarehouseAnalytics $gad
+    ) {
+        abort_unless(in_array($system, [
+            'system-17', 'human-resources', 'system-13', 'research-management', 'sustainability-planning',
+        ], true), 404);
+
+        try {
+            $data = match ($system) {
+                'system-17' => view('personal.analytics.ces', [
+                    'cesAnalytics' => config('qams.ces_analytics'),
+                    'dashboardPanel' => true,
+                    'dashboardCampus' => $request->string('campus')->toString(),
+                    'dashboardYear' => $request->string('year')->toString(),
+                ])->render(),
+                'human-resources' => $this->renderHrmisPanel($request, $ratios),
+                'system-13' => $this->renderGadPanel($request, $gad),
+                default => $this->renderMetricPanel($system),
+            };
+        } catch (\Throwable $exception) {
+            report($exception);
+            $data = '<div class="alert alert-secondary mb-0" role="status">Analytics are currently unavailable.</div>';
+        }
+
+        return response($data)->header('Content-Type', 'text/html; charset=UTF-8');
+    }
+
+    private function renderHrmisPanel(Request $request, StudentTeacherRatio $ratios): string
+    {
+        $analytics = $this->workforce->get(
+            $request->string('campus')->toString() ?: ($request->integer('campus') ?: null),
+            $request->integer('year') ?: null
+        );
+        $ratio = $analytics === null ? null : $ratios->get($analytics['snapshot_id'], $analytics['year']);
+
+        return view('personal.analytics.hrmis', [
+            'hrmisAnalytics' => $analytics,
+            'studentTeacherRatio' => $ratio,
+            'dashboardPanel' => true,
+            'dashboardCampus' => $request->string('campus')->toString(),
+            'dashboardYear' => $request->string('year')->toString(),
+        ])->render();
+    }
+
+    private function renderGadPanel(Request $request, GadWarehouseAnalytics $gad): string
+    {
+        $month = $request->integer('month');
+        $analytics = $gad->get([
+            'campus' => $request->string('campus')->toString() ?: null,
+            'department' => $request->integer('department') ?: null,
+            'year' => $request->integer('year') ?: null,
+            'month' => $month >= 1 && $month <= 12 ? $month : null,
+        ]);
+
+        return view('personal.analytics.gad', [
+            'gadAnalytics' => $analytics,
+            'dashboardPanel' => true,
+            'dashboardCampus' => $request->string('campus')->toString(),
+            'dashboardYear' => $request->string('year')->toString(),
+        ])->render();
+    }
+
+    private function renderMetricPanel(string $system): string
+    {
+        $metrics = $this->systemData->find($system);
+
+        return view('personal.analytics.system-metrics', [
+            'system' => $metrics,
+            'dashboardPanel' => true,
+        ])->render();
     }
 
     private function universityPersonnel(): ?int
@@ -55,6 +129,10 @@ class Analytics extends Controller
         $systemDefinition = $this->systemData->definition($system);
 
         abort_if($systemDefinition === null, 404);
+
+        abort_unless(in_array($systemDefinition['key'], [
+            'system-17', 'human-resources', 'system-13', 'research-management', 'sustainability-planning',
+        ], true), 404);
 
         $canonicalSlug = Str::slug($systemDefinition['name']);
 

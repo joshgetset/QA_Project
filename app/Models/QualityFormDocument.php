@@ -17,7 +17,7 @@ class QualityFormDocument extends Model
     ];
 
     protected $fillable = [
-        'filename', 'source_folder', 'storage_path', 'sha256', 'size', 'imported_by', 'office_code',
+        'filename', 'source_folder', 'storage_path', 'sha256', 'size', 'imported_by', 'office_code', 'import_batch_id',
     ];
 
     public function latestFileRevision(): HasOne
@@ -33,11 +33,6 @@ class QualityFormDocument extends Model
     public function localPath(): string
     {
         return app(QualityFormStorage::class)->path($this->currentStoragePath());
-    }
-
-    public function usesDrivePdfPreview(): bool
-    {
-        return app(QualityFormStorage::class)->driveId($this->currentStoragePath()) !== null;
     }
 
 }

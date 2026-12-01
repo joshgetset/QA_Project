@@ -1,8 +1,12 @@
 import { SystemDashboardChart } from './system-dashboard-chart.js';
 
-const analytics = document.querySelector('[data-hrmis-analytics]');
+export const initHrmisAnalytics = (root = document) => {
+  const analytics = root.matches?.('[data-hrmis-analytics]')
+    ? root
+    : root.querySelector('[data-hrmis-analytics]');
+  if (!analytics || analytics.dataset.initialized === 'true') return;
+  analytics.dataset.initialized = 'true';
 
-if (analytics) {
   const filters = analytics.querySelector('[data-hrmis-filters]');
   filters.addEventListener('change', () => filters.requestSubmit());
 
@@ -186,4 +190,6 @@ if (analytics) {
     scope.addEventListener('change', showScope);
     showScope();
   }
-}
+};
+
+initHrmisAnalytics();

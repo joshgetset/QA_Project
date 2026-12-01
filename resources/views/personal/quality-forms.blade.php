@@ -7,7 +7,7 @@
 @endsection
 
 @section('page-script')
-    @vite(['resources/assets/js/quality-form-editor.js', 'resources/assets/js/quality-form-word-edit.js'])
+    @vite('resources/assets/js/quality-form-editor.js')
 @endsection
 
 @section('content')
@@ -30,24 +30,6 @@
         @enderror
         @if (session('quality_forms_deleted'))
             <div class="alert alert-success" role="status" data-dismiss-banner>{{ session('quality_forms_deleted') }}</div>
-        @endif
-        @if ($summary = session('quality_forms_import'))
-            @php($hasImportWarnings = $summary['failed'] || $summary['skipped'] || ($summary['previews_failed'] ?? 0))
-            <div @class(['alert', 'alert-warning' => $hasImportWarnings, 'alert-success' => ! $hasImportWarnings]) role="status" data-dismiss-banner>
-                {{ number_format($summary['imported']) }} imported,
-                {{ number_format($summary['duplicates']) }} duplicates,
-                {{ number_format($summary['skipped']) }} skipped,
-                {{ number_format($summary['failed']) }} failed.
-                @if (($summary['previews_ready'] ?? 0) > 0)
-                    {{ number_format($summary['previews_ready']) }} PDF previews ready.
-                @endif
-                @if (($summary['previews_queued'] ?? 0) > 0)
-                    {{ number_format($summary['previews_queued']) }} PDF previews queued.
-                @endif
-                @if (($summary['previews_failed'] ?? 0) > 0)
-                    {{ number_format($summary['previews_failed']) }} previews unavailable.
-                @endif
-            </div>
         @endif
         @if ($zipAvailable)
             <div class="modal fade" id="quality-forms-import" tabindex="-1" aria-labelledby="quality-forms-import-title" aria-hidden="true"
@@ -73,13 +55,15 @@
                                         @enderror
                                     </div>
                                     <label for="quality-forms-files" class="form-label">Word files or ZIP archive</label>
-                                    <input id="quality-forms-files" name="files[]" type="file" accept=".doc,.docx,.pdf,.zip" multiple data-upload-limit="{{ $uploadLimit }}"
+                                    <input id="quality-forms-files" name="files[]" type="file" accept=".doc,.docx,.pdf,.zip" multiple
+                                        data-upload-limit="{{ $uploadLimit }}" data-max-files="{{ \App\Services\QualityFormImport::MAX_SELECTED_FILES }}"
+                                        data-batch-size="{{ $uploadBatchSize }}"
                                         @class(['form-control', 'is-invalid' => $errors->hasAny(['files', 'files.*'])]) aria-describedby="quality-forms-files-help" required>
                                     @if ($errors->hasAny(['files', 'files.*']))
                                         <div class="invalid-feedback">{{ $errors->first('files') ?: $errors->first('files.*') }}</div>
                                     @endif
                                     <div id="quality-forms-files-help" class="form-text">
-                                        Select up to 20 Word or PDF files, or one ZIP archive. The file limit is {{ number_format($uploadLimit / 1048576, 1) }} MB.
+                                        Select up to {{ \App\Services\QualityFormImport::MAX_SELECTED_FILES }} Word or PDF files, or one ZIP archive. Files upload in server-safe batches. The file limit is {{ number_format($uploadLimit / 1048576, 1) }} MB per file.
                                         Use a ZIP to keep subfolder names.
                                     </div>
                                     <p class="text-danger small mt-2 mb-0" role="status" data-import-error></p>
@@ -122,9 +106,6 @@
                             </div>
                             <ul class="list-group" data-progress-files aria-label="File import status"></ul>
                         </div>
-                        <div class="modal-footer" hidden>
-                            <button class="btn btn-primary" type="button" data-progress-done>Back to import</button>
-                        </div>
                     </div>
                 </div>
             </div>
@@ -132,56 +113,89 @@
             <div class="alert alert-warning" role="alert" data-dismiss-banner>Import requires the PHP ZIP extension.</div>
         @endif
 
-        <section class="mb-12" aria-label="Filter quality forms">
-            @php($filters = array_filter(compact('office', 'status', 'search'), fn ($value) => $value !== null && $value !== ''))
-            <form method="GET" action="{{ route('quality-forms') }}" class="row g-3 align-items-end">
-                <div class="col-12 col-md">
-                    <label for="quality-forms-search" class="form-label qams-ces-filter-label">Search</label>
-                    <div class="d-flex gap-2">
-                        <div class="qams-quality-forms-search position-relative flex-grow-1">
-                            <i class="icon-base ri ri-search-line" aria-hidden="true"></i>
-                            <input type="search" class="form-control" id="quality-forms-search" name="search"
-                                value="{{ $search }}" placeholder="Search by filename">
-                        </div>
-                        <noscript><button class="btn btn-outline-primary" type="submit">Search</button></noscript>
-                    </div>
-                </div>
-                <div class="col-12 col-md-3 col-xl-2">
-                    <label for="quality-forms-office-filter" class="form-label qams-ces-filter-label">
-                        <i class="icon-base ri ri-building-2-line me-1" aria-hidden="true"></i>Office
-                    </label>
-                    <select class="form-select qams-ces-filter-select" id="quality-forms-office-filter" name="office">
-                        <option value="">All offices</option>
-                        @foreach ($offices as $code => $name)
-                            <option value="{{ $code }}" @selected((string) $code === $office)>{{ $name }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-md-3 col-xl-2">
-                    <label for="quality-forms-status-filter" class="form-label qams-ces-filter-label">Status</label>
-                    <select class="form-select qams-ces-filter-select" id="quality-forms-status-filter" name="status">
-                        <option value="">All statuses</option>
-                        @foreach ($statuses as $value => $label)
-                            <option value="{{ $value }}" @selected($value === $status)>{{ $label }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div class="col-12 col-md-auto ms-md-auto d-flex flex-wrap gap-2">
-                    <a class="btn btn-outline-primary" href="{{ route('quality-forms.template') }}">Header &amp; Footer Settings</a>
-                    @if ($zipAvailable)
-                        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#quality-forms-import">
-                            <i class="icon-base ri ri-upload-2-line me-1" aria-hidden="true"></i>Import Forms
-                        </button>
-                    @endif
-                </div>
+        @if ($canImport && $allDocumentCount > 0)
+            <form id="quality-forms-delete-all-form" method="POST" action="{{ route('quality-forms.destroy-all') }}"
+                data-confirm-quality-forms-delete-all data-quality-form-count="{{ $allDocumentCount }}">
+                @csrf
+                @method('DELETE')
             </form>
+        @endif
+
+        @php($filters = array_filter(compact('office', 'status', 'search'), fn ($value) => $value !== null && $value !== ''))
+        <section id="quality-forms-metrics" class="row g-3 mb-4" aria-label="Quality Forms metrics">
+            @foreach ([
+                ['label' => 'Total Active QFs', 'value' => $formMetrics['total_active'], 'icon' => 'ri-file-list-3-line'],
+                ['label' => 'Total Downloads', 'value' => $formMetrics['downloads'], 'icon' => 'ri-download-2-line'],
+                ['label' => 'Newly Approved QFs', 'value' => $formMetrics['newly_approved'], 'icon' => 'ri-checkbox-circle-line'],
+                ['label' => 'Revised QFs', 'value' => $formMetrics['revised'], 'icon' => 'ri-edit-line'],
+                ['label' => 'Obsolete QFs', 'value' => $formMetrics['obsolete'], 'icon' => 'ri-archive-line'],
+                ['label' => 'QFs Due for Review', 'value' => $formMetrics['due_for_review'], 'icon' => 'ri-calendar-check-line'],
+            ] as $metric)
+                <div class="col-12 col-sm-6 col-xl-2 qams-quality-metric-column">
+                    <article class="card qams-quality-metric-card h-100">
+                        <div class="card-body d-flex align-items-center justify-content-between gap-3">
+                            <div class="min-w-0">
+                                <span class="qams-metric-label">{{ $metric['label'] }}</span>
+                                <strong class="qams-metric-value" @if ($metric['label'] === 'Total Downloads') data-quality-forms-download-count @endif>{{ $metric['value'] === null ? '—' : number_format($metric['value']) }}</strong>
+                            </div>
+                            <span class="avatar avatar-md rounded bg-label-primary flex-shrink-0 qams-quality-metric-icon" aria-hidden="true">
+                                <i class="icon-base ri {{ $metric['icon'] }}"></i>
+                            </span>
+                        </div>
+                    </article>
+                </div>
+            @endforeach
         </section>
 
         <p id="quality-forms-search-feedback" class="text-danger" role="status" hidden></p>
         <p id="quality-forms-word-download-feedback" class="text-body-secondary" role="status" hidden></p>
         <span id="quality-forms-preview-instructions" hidden>Press Enter or Space to open the preview.</span>
-        <section class="card mb-4" id="quality-forms-results" aria-label="Quality Forms" aria-live="polite">
-                <div>
+        <section class="card mb-4 qams-quality-forms-results" id="quality-forms-results" aria-label="Quality Forms" aria-live="polite">
+                <form method="GET" action="{{ route('quality-forms') }}" class="qams-quality-forms-toolbar">
+                    <div class="qams-quality-forms-search-field">
+                        <label for="quality-forms-search" class="form-label qams-ces-filter-label">Search quality forms</label>
+                        <div class="qams-quality-forms-search position-relative">
+                            <i class="icon-base ri ri-search-line" aria-hidden="true"></i>
+                            <input type="search" class="form-control" id="quality-forms-search" name="search"
+                                value="{{ $search }}" placeholder="Filename or office">
+                        </div>
+                    </div>
+                    <div class="qams-quality-forms-filter-field">
+                        <label for="quality-forms-office-filter" class="form-label qams-ces-filter-label">Office</label>
+                        <select class="form-select qams-ces-filter-select" id="quality-forms-office-filter" name="office">
+                            <option value="">All offices</option>
+                            @foreach ($offices as $code => $name)
+                                <option value="{{ $code }}" @selected((string) $code === $office)>{{ $name }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    <div class="qams-quality-forms-filter-field">
+                        <label for="quality-forms-status-filter" class="form-label qams-ces-filter-label">Status</label>
+                        <select class="form-select qams-ces-filter-select" id="quality-forms-status-filter" name="status">
+                            <option value="">All statuses</option>
+                            @foreach ($statuses as $value => $label)
+                                <option value="{{ $value }}" @selected($value === $status)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+                    @if ($zipAvailable)
+                        <button type="button" class="btn btn-primary qams-quality-forms-import-button" data-bs-toggle="modal" data-bs-target="#quality-forms-import">
+                            <i class="icon-base ri ri-upload-2-line me-1" aria-hidden="true"></i>Import Forms
+                        </button>
+                    @endif
+                    <details class="qams-quality-forms-actions-disclosure">
+                        <summary>More actions</summary>
+                        <div class="qams-quality-forms-toolbar-actions">
+                            @if ($canImport && $allDocumentCount > 0)
+                                <button type="submit" form="quality-forms-delete-all-form" class="btn btn-outline-danger">
+                                    <i class="icon-base ri ri-delete-bin-line me-1" aria-hidden="true"></i>Delete All Forms
+                                </button>
+                            @endif
+                            <a class="btn btn-outline-primary" href="{{ route('quality-forms.template') }}">Header &amp; Footer Settings</a>
+                        </div>
+                    </details>
+                </form>
+                <div class="table-responsive">
                     <table class="table mb-0 align-middle" aria-label="Imported quality forms">
                         <thead>
                             <tr>
@@ -193,19 +207,14 @@
                         <tbody>
                             @forelse ($documents as $document)
                                 @php($extension = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)))
-                                @php($storage = app(\App\Services\QualityFormStorage::class))
-                                @php($driveFileId = $storage->driveId($document->currentStoragePath()))
-                                @php($brandedDriveFileId = $extension === 'docx' ? app(\App\Services\QualityFormBrandedDrivePreview::class)->driveId($document) : null)
-                                @php($googlePreviewFileId = $extension === 'docx' ? $brandedDriveFileId : $driveFileId)
                                 <tr tabindex="0" aria-controls="quality-form-list-preview" aria-haspopup="dialog"
                                     aria-describedby="quality-forms-preview-instructions" data-form-preview data-form-preview-row
-                                    data-preview-url="{{ route('quality-forms.preview', $document) }}" @if ($googlePreviewFileId) data-google-preview-url="https://drive.google.com/file/d/{{ $googlePreviewFileId }}/preview" @endif @if ($driveFileId) data-original-google-url="https://drive.google.com/file/d/{{ $driveFileId }}/preview" @endif
-                                    @if ($extension === 'docx') data-branded-google-status-url="{{ route('quality-forms.branded-drive-preview', $document) }}" @endif
+                                    data-word-preview-url="{{ route('quality-forms.preview-word', $document) }}"
                                     data-preview-name="{{ $document->filename }}" data-preview-office="{{ $offices[$document->office_code] ?? 'Unassigned' }}"
                                     data-preview-type="{{ strtoupper($extension) }}" data-preview-size="{{ $document->size }}"
+                                    data-preview-downloads="{{ $document->download_count }}"
                                     data-preview-imported="{{ $document->created_at?->format('M j, Y') ?? 'Unknown' }}"
-                                    data-preview-status="{{ $document->status ? ($statuses[$document->status] ?? $document->status) : 'Active' }}"
-                                    data-preview-source-folder="{{ $document->source_folder ?: 'Root import' }}">
+                                    data-preview-status="{{ $document->status ? ($statuses[$document->status] ?? $document->status) : 'Active' }}">
                                     <th scope="row" class="text-break">
                                         {{ $document->filename }}
                                     </th>
@@ -218,42 +227,14 @@
                                             </button>
                                             <div class="dropdown-menu dropdown-menu-end">
                                             @if ($extension === 'docx')
-                                                <button type="button" class="dropdown-item"
-                                                    aria-controls="quality-form-list-preview" aria-haspopup="dialog" data-form-preview
-                                                    data-preview-url="{{ route('quality-forms.preview', $document) }}" @if ($googlePreviewFileId) data-google-preview-url="https://drive.google.com/file/d/{{ $googlePreviewFileId }}/preview" @endif @if ($driveFileId) data-original-google-url="https://drive.google.com/file/d/{{ $driveFileId }}/preview" @endif
-                                                    @if ($extension === 'docx') data-branded-google-status-url="{{ route('quality-forms.branded-drive-preview', $document) }}" @endif
-                                                    data-preview-name="{{ $document->filename }}" data-preview-office="{{ $offices[$document->office_code] ?? 'Unassigned' }}"
-                                                    data-preview-type="{{ strtoupper($extension) }}" data-preview-size="{{ $document->size }}"
-                                                    data-preview-imported="{{ $document->created_at?->format('M j, Y') ?? 'Unknown' }}"
-                                                    data-preview-status="{{ $document->status ? ($statuses[$document->status] ?? $document->status) : 'Active' }}"
-                                                    data-preview-source-folder="{{ $document->source_folder ?: 'Root import' }}">
-                                                    <i class="icon-base ri ri-eye-line me-1" aria-hidden="true"></i>File Preview
-                                                </button>
-                                                <button type="button" class="dropdown-item"
-                                                    data-word-edit-url="{{ route('quality-forms.edit-file', $document) }}"
-                                                    data-word-edit-name="{{ $document->filename }}">
-                                                    <i class="icon-base ri ri-edit-line me-1" aria-hidden="true"></i>Edit File
-                                                </button>
-                                                <a href="{{ route('quality-forms.download', $document) }}" class="dropdown-item">
-                                                    <i class="icon-base ri ri-download-2-line me-1" aria-hidden="true"></i>Download Updated Copy
+                                                <a href="{{ route('quality-forms.download', $document) }}" class="dropdown-item" data-form-download>
+                                                    <i class="icon-base ri ri-download-2-line me-1" aria-hidden="true"></i>Download Form
                                                 </a>
                                             @elseif ($extension === 'pdf')
                                                 <a href="{{ route('quality-forms.download-word', $document) }}" class="dropdown-item" data-form-download-word>
                                                     <i class="icon-base ri ri-download-2-line me-1" aria-hidden="true"></i>Download as Word
                                                 </a>
                                             @endif
-                                            <form method="POST" action="{{ route('quality-forms.update-status', ['document' => $document] + $filters) }}">
-                                                @csrf
-                                                @method('PATCH')
-                                                @foreach ($statuses as $value => $label)
-                                                    @if ($value !== $document->status)
-                                                        <button type="submit" class="dropdown-item" name="document_status" value="{{ $value }}">Mark as {{ $label }}</button>
-                                                    @endif
-                                                @endforeach
-                                                @if ($document->status !== null)
-                                                    <button type="submit" class="dropdown-item" name="document_status" value="">Clear status</button>
-                                                @endif
-                                            </form>
                                             <form method="POST" action="{{ route('quality-forms.destroy', ['document' => $document] + $filters) }}"
                                                 data-confirm-quality-form-delete="{{ $document->filename }}">
                                                 @csrf
@@ -261,6 +242,18 @@
                                                 <button type="submit" class="dropdown-item text-danger">
                                                     <i class="icon-base ri ri-delete-bin-line me-1" aria-hidden="true"></i>Delete Form
                                                 </button>
+                                            </form>
+                                            <form method="POST" action="{{ route('quality-forms.update-status', ['document' => $document] + $filters) }}">
+                                                @csrf
+                                                @method('PATCH')
+                                                @foreach ($statuses as $value => $label)
+                                                    @if ($value !== $document->status && $value !== 'cancelled')
+                                                        <button type="submit" class="dropdown-item" name="document_status" value="{{ $value }}">Mark as {{ $label }}</button>
+                                                    @endif
+                                                @endforeach
+                                                @if ($document->status !== null)
+                                                    <button type="submit" class="dropdown-item" name="document_status" value="">Clear status</button>
+                                                @endif
                                             </form>
                                             </div>
                                         </div>
@@ -285,15 +278,11 @@
                     </div>
                     <div class="modal-body p-0 overflow-hidden">
                         <div class="row g-0 h-100">
-                            <div class="col-12 col-lg-8 qams-quality-file-preview" data-preview-content aria-live="polite">
+                            <div class="col-12 col-lg-8 order-2 qams-quality-file-preview" data-preview-content aria-live="polite">
                                 <p class="p-4 mb-0 text-body-secondary">Choose a file to preview.</p>
                             </div>
-                            <aside class="col-12 col-lg-4 border-start bg-body-tertiary qams-quality-file-metadata" aria-label="File metadata">
-                                <div class="card border-0 shadow-none h-100 bg-transparent">
-                                    <div class="card-header bg-transparent">
-                                        <h6 class="mb-0">File details</h6>
-                                    </div>
-                                    <div class="card-body">
+                            <aside class="col-12 col-lg-4 order-1 qams-quality-file-metadata p-3" aria-label="File metadata">
+                                    <h6 class="mb-4">File details</h6>
                                         <dl class="mb-0">
                                             <dt class="small text-body-secondary">File name</dt>
                                             <dd class="text-break mb-3" data-preview-meta="name">—</dd>
@@ -305,16 +294,11 @@
                                             <dd class="mb-3" data-preview-meta="size">—</dd>
                                             <dt class="small text-body-secondary">Imported</dt>
                                             <dd class="mb-3" data-preview-meta="imported">—</dd>
+                                            <dt class="small text-body-secondary">Downloads</dt>
+                                            <dd class="mb-3" data-preview-meta="downloads">0</dd>
                                             <dt class="small text-body-secondary">Status</dt>
                                             <dd class="mb-3" data-preview-meta="status">—</dd>
-                                            <dt class="small text-body-secondary">Source folder</dt>
-                                            <dd class="text-break mb-0" data-preview-meta="source-folder">—</dd>
                                         </dl>
-                                        <a class="btn btn-sm btn-outline-primary mt-3" data-preview-google-link target="_blank" rel="noopener" hidden>
-                                            <i class="icon-base ri ri-external-link-line me-1" aria-hidden="true"></i>Open original in Google Drive
-                                        </a>
-                                    </div>
-                                </div>
                             </aside>
                         </div>
                     </div>
@@ -323,7 +307,6 @@
         </div>
         @if ($zipAvailable)
             @include('personal.partials.quality-form-preview-modal', ['previewTitle' => 'Preview selected file'])
-            @include('personal.partials.quality-form-word-edit-modal')
         @endif
     @else
         <div class="card">

@@ -60,9 +60,11 @@ const openConfirmations = new WeakSet();
 
 document.addEventListener('submit', async event => {
   const form = event.target;
-  if (!form.matches('[data-confirm-logout], [data-confirm-quality-form-delete]')) return;
+  if (!form.matches('[data-confirm-logout], [data-confirm-quality-form-delete], [data-confirm-quality-forms-delete-all]')) return;
   const documentName = form.dataset.confirmQualityFormDelete;
-  const deleting = documentName !== undefined;
+  const deleteAll = form.hasAttribute('data-confirm-quality-forms-delete-all');
+  const deleting = documentName !== undefined || deleteAll;
+  const formCount = Number.parseInt(form.dataset.qualityFormCount || '0', 10);
 
   event.preventDefault();
   if (openConfirmations.has(form)) return;
@@ -77,9 +79,11 @@ document.addEventListener('submit', async event => {
         iconColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim(),
         confirmButtonColor: getComputedStyle(document.documentElement).getPropertyValue('--bs-danger').trim()
       }),
-      title: deleting ? 'Delete form?' : 'Log out?',
-      text: deleting ? `Remove “${documentName}” from the Quality Forms library?` : 'You will need to sign in again to continue.',
-      confirmButtonText: deleting ? 'Delete form' : 'Log out',
+      title: deleteAll ? 'Delete all Quality Forms?' : deleting ? 'Delete form?' : 'Log out?',
+      text: deleteAll
+        ? `This permanently removes ${formCount.toLocaleString()} Quality Form record(s) from the databases and moves their Google Drive files to trash.`
+        : deleting ? 'This also moves the Google Drive file to trash.' : 'You will need to sign in again to continue.',
+      confirmButtonText: deleteAll ? 'Delete all forms' : deleting ? 'Delete form' : 'Log out',
       cancelButtonText: 'Cancel'
     });
   } finally {
@@ -87,6 +91,39 @@ document.addEventListener('submit', async event => {
   }
 
   if (result.isConfirmed) {
-    HTMLFormElement.prototype.submit.call(form);
+    if (!deleting) {
+      HTMLFormElement.prototype.submit.call(form);
+      return;
+    }
+
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        body: new FormData(form),
+        headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+      });
+      const outcome = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(outcome.message || 'The form could not be deleted.');
+      await Swal.fire({
+        icon: 'success',
+        title: deleteAll ? 'Quality Forms deleted' : 'Form deleted',
+        text: outcome.message || (deleteAll
+          ? 'The forms were removed from Google Drive and the databases.'
+          : 'The form was deleted from Google Drive and the active library.'),
+        confirmButtonText: 'Continue',
+        buttonsStyling: false,
+        customClass: { confirmButton: 'btn btn-primary' }
+      });
+      window.location.assign(outcome.redirect || window.location.href);
+    } catch (error) {
+      await Swal.fire({
+        icon: 'error',
+        title: deleteAll ? 'Bulk deletion failed' : 'Deletion failed',
+        text: error.message || 'The form could not be deleted from Google Drive and the library.',
+        confirmButtonText: 'Close',
+        buttonsStyling: false,
+        customClass: { confirmButton: 'btn btn-primary' }
+      });
+    }
   }
 });
