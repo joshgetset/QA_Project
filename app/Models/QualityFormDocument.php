@@ -35,4 +35,22 @@ class QualityFormDocument extends Model
         return app(QualityFormStorage::class)->path($this->currentStoragePath());
     }
 
+    public function getDisplayFilenameAttribute(): string
+    {
+        $filename = preg_replace('/\.docx$/i', '', $this->filename);
+
+        if (mb_strtoupper($filename, 'UTF-8') !== $filename) {
+            return $filename;
+        }
+
+        $filename = mb_convert_case(mb_strtolower($filename, 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+        $filename = preg_replace('/\bQf(?=-)/u', 'QF', $filename);
+
+        return preg_replace_callback(
+            '/\b([[:alpha:]]+)([[:digit:]]+)/u',
+            fn ($matches) => mb_strtoupper($matches[1], 'UTF-8').$matches[2],
+            $filename
+        );
+    }
+
 }

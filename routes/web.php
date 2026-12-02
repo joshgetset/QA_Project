@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\GoogleAuthController;
+use App\Http\Controllers\AccountAccessController;
 use App\Http\Controllers\QualityFormsDriveSetupController;
 use App\Http\Controllers\authentications\ForgotPasswordBasic;
 use App\Http\Controllers\authentications\RegisterBasic;
@@ -57,10 +58,16 @@ Route::get('/auth/google/redirect', [GoogleAuthController::class, 'redirect'])->
 Route::get('/auth/google/callback', [GoogleAuthController::class, 'callback'])->name('auth.google.callback');
 Route::post('/logout', [GoogleAuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-Route::middleware('auth')->group(function () {
+Route::middleware(['auth', 'qams.roles'])->group(function () {
+    Route::get('/access/switch-account', [AccountAccessController::class, 'index'])->name('access.switcher');
+    Route::post('/access/switch-account/{user}', [AccountAccessController::class, 'switch'])->name('access.switch');
+    Route::post('/access/stop-switching', [AccountAccessController::class, 'stop'])->name('access.stop');
     Route::get('/dashboard', [Analytics::class, 'index'])->name('dashboard-analytics');
     Route::get('/dashboard/analytics-panels/{system}', [Analytics::class, 'analyticsPanel'])->name('dashboard.analytics-panel');
     Route::get('/quality-forms', [QualityFormsController::class, 'index'])->name('quality-forms');
+    Route::get('/quality-forms/requests', [\App\Http\Controllers\QualityFormRequestController::class, 'index'])->name('quality-forms.requests');
+    Route::post('/quality-forms/download-requests', [\App\Http\Controllers\QualityFormDownloadRequestController::class, 'store'])->name('quality-forms.download-requests.store');
+    Route::patch('/quality-forms/download-requests/{qualityFormDownloadRequest}', [\App\Http\Controllers\QualityFormDownloadRequestController::class, 'updateStatus'])->name('quality-forms.download-requests.status');
     Route::get('/quality-forms/drive-setup', [QualityFormsDriveSetupController::class, 'start'])->middleware('signed')->name('quality-forms.drive-setup');
     Route::get('/quality-forms/drive-setup/callback', [QualityFormsDriveSetupController::class, 'callback'])->name('quality-forms.drive-setup.callback');
     Route::get('/quality-forms/drive-setup/folder', [QualityFormsDriveSetupController::class, 'folder'])->name('quality-forms.drive-setup.folder');

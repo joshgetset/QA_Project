@@ -8,6 +8,11 @@
   --qams-forest-green: #1f6c3d;
 }
 
+#layout-menu {
+  --bs-menu-bg: var(--bs-card-bg, #fff);
+  --bs-menu-bg-rgb: 255, 255, 255;
+}
+
 .menu .app-brand.demo {
   height: 64px;
 }
@@ -39,7 +44,36 @@
 }
 
 #layout-menu .qams-submenu-icon {
+  display: inline-block;
+}
+
+#layout-menu .menu-sub > .menu-item > .menu-link::before {
   display: none;
+}
+
+.layout-navbar-fixed .layout-navbar.navbar-detached {
+  background-color: var(--bs-body-bg);
+  box-shadow: none;
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.layout-navbar.navbar-detached > .qams-navbar-content {
+  display: flex;
+  align-items: center;
+  inline-size: 100%;
+  margin-inline: auto;
+}
+
+.layout-navbar-fixed .layout-navbar.navbar-detached.qams-navbar-docked {
+  inline-size: auto !important;
+  max-inline-size: none !important;
+  border-radius: 0;
+  background-color: var(--bs-card-bg, #fff);
+  box-shadow: 0 0.5rem 1.25rem 0.15rem rgba(19, 54, 91, 0.38);
+}
+
+.layout-navbar-fixed .layout-navbar.navbar-detached.qams-navbar-docked > .qams-navbar-content {
+  max-inline-size: calc(90rem - 3rem);
 }
 
 @media (min-width: 1200px) {

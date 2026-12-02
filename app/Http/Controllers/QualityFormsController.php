@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\QualityFormDocument;
+use App\Models\QualityFormDownloadRequest;
 use App\Models\QualityFormTemplate;
 use App\Services\QualityFormBranding;
 use App\Services\QualityFormImport;
@@ -32,18 +33,69 @@ class QualityFormsController extends Controller
         $search = $request->query('search');
         $search = is_string($search) ? trim($search) : '';
         $filenamePattern = '%'.strtr($search, ['!' => '!!', '%' => '!%', '_' => '!_']).'%';
+        $documents = QualityFormDocument::with('latestFileRevision')->latest()->orderByDesc('id')
+            ->when($office !== null, fn ($query) => $query->where('office_code', $office))
+            ->when($status !== null, fn ($query) => $query->where('status', $status))
+            ->when($search !== '', fn ($query) => $query->whereRaw("LOWER(filename) LIKE LOWER(?) ESCAPE '!'", [$filenamePattern]))
+            ->paginate(10)->withQueryString();
+        $downloadRequestStatuses = QualityFormDownloadRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->whereIn('quality_form_document_id', $documents->getCollection()->modelKeys())
+            ->get()
+            ->keyBy('quality_form_document_id');
+
+        $officeFormCounts = collect();
+        $topDownloadedForms = collect();
+        $recentQualityFormActivity = collect();
+        $recentAddedCount = 0;
+        $recentRevisedCount = 0;
+
+        if ($canImport) {
+            $topDownloadedForms = QualityFormDocument::query()
+                ->where('download_count', '>', 0)
+                ->orderByDesc('download_count')
+                ->orderBy('filename')
+                ->limit(5)
+                ->get()
+                ->map(fn (QualityFormDocument $document) => [
+                    'name' => $document->display_filename,
+                    'office' => $offices[$document->office_code ?? ''] ?? 'Unassigned',
+                    'downloads' => (int) $document->download_count,
+                ]);
+
+            $recentCutoff = now()->subDays(30);
+            $recentlyRevised = QualityFormDocument::with('latestFileRevision')
+                ->whereHas('latestFileRevision', fn ($query) => $query->where('created_at', '>=', $recentCutoff))
+                ->get()
+                ->map(fn (QualityFormDocument $document) => [
+                    'name' => $document->display_filename,
+                    'office' => $offices[$document->office_code ?? ''] ?? 'Unassigned',
+                    'type' => 'Revised',
+                    'at' => $document->latestFileRevision->created_at,
+                ]);
+
+            $recentRevisedCount = $recentlyRevised->count();
+            // No approval status or approval date is tracked yet, so importing a file
+            // must not be counted as an approved addition.
+            $recentQualityFormActivity = $recentlyRevised
+                ->sortByDesc('at')
+                ->take(6)
+                ->values();
+        }
 
         return view('personal.quality-forms', [
             'canImport' => $canImport,
             'zipAvailable' => class_exists(ZipArchive::class),
             'uploadLimit' => min(QualityFormImport::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize()),
             'uploadBatchSize' => $this->uploadBatchSize(min(QualityFormImport::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize())),
-            'documents' => $canImport ? QualityFormDocument::with('latestFileRevision')->latest()->orderByDesc('id')
-                ->when($office !== null, fn ($query) => $query->where('office_code', $office))
-                ->when($status !== null, fn ($query) => $query->where('status', $status))
-                ->when($search !== '', fn ($query) => $query->whereRaw("LOWER(filename) LIKE LOWER(?) ESCAPE '!'", [$filenamePattern]))
-                ->paginate(15)->withQueryString() : null,
+            'documents' => $documents,
+            'downloadRequestStatuses' => $downloadRequestStatuses,
             'offices' => $offices,
+            'officeFormCounts' => $officeFormCounts,
+            'topDownloadedForms' => $topDownloadedForms,
+            'recentQualityFormActivity' => $recentQualityFormActivity,
+            'recentAddedCount' => $recentAddedCount,
+            'recentRevisedCount' => $recentRevisedCount,
             'office' => $office,
             'status' => $status,
             'statuses' => QualityFormDocument::STATUSES,
@@ -573,7 +625,7 @@ class QualityFormsController extends Controller
 
     public function download(Request $request, QualityFormDocument $document, QualityFormBranding $branding)
     {
-        abort_unless($this->canImport($request), 403);
+        $this->authorizeDownload($request, $document);
         $effective = $branding->effectivePath($document);
         abort_unless(is_file($effective), 404);
         $temporary = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'docx'
@@ -592,7 +644,7 @@ class QualityFormsController extends Controller
 
     public function downloadWord(Request $request, QualityFormDocument $document, QualityFormPdfToWord $converter)
     {
-        abort_unless($this->canImport($request), 403);
+        $this->authorizeDownload($request, $document);
         abort_unless(strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)) === 'pdf', 422);
         $path = $document->localPath();
         abort_unless(is_file($path), 404);
@@ -730,5 +782,18 @@ class QualityFormsController extends Controller
     private function canImport(Request $request): bool
     {
         return $request->user()->canImportQualityForms();
+    }
+
+    private function authorizeDownload(Request $request, QualityFormDocument $document): void
+    {
+        if ($request->user()->canManageQualityForms()) {
+            return;
+        }
+
+        abort_unless(QualityFormDownloadRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->where('quality_form_document_id', $document->id)
+            ->where('status', 'approved')
+            ->exists(), 403, 'DIO approval is required before downloading this form.');
     }
 }

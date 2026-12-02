@@ -55,11 +55,14 @@
                                      {
                                          "url":  "quality-forms",
                                          "name":  "Quality Forms List",
+                                         "railIcon":  "ri-file-list-3-line",
                                          "slug":  "quality-forms"
                                      },
                                      {
+                                         "url":  "quality-forms/requests",
                                          "name":  "Request",
-                                         "slug":  "quality-forms-request"
+                                         "railIcon":  "ri-question-answer-line",
+                                         "slug":  "quality-forms.requests"
                                      }
                                  ]
                  }

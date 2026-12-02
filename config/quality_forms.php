@@ -45,7 +45,6 @@ return [
         '29' => 'Finance',
         '30' => 'PASCOM',
     ],
-    'importer_domain' => strtolower(trim((string) env('QUALITY_FORMS_IMPORTER_DOMAIN', ''))),
     'importers' => array_filter(array_map(
         static fn (string $email): string => strtolower(trim($email)),
         explode(',', (string) env('QUALITY_FORMS_IMPORTERS', ''))

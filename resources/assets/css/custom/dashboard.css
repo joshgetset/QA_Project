@@ -601,6 +601,12 @@
   clip-path: none;
 }
 
+.qams-quality-form-requests > .table-responsive {
+  border: 0;
+  border-radius: 0;
+  clip-path: inset(0 round 0 0 1rem 1rem);
+}
+
 .table-responsive:has(> .table) > .table tbody tr:last-child > :first-child {
   border-bottom-left-radius: 0.95rem;
 }
@@ -981,7 +987,7 @@
 }
 
 .qams-system-detail .table,
-#quality-forms-results .table {
+:is(#quality-forms-results, .qams-quality-form-requests) .table {
   font-size: 0.8rem;
 }
 
@@ -1120,8 +1126,8 @@
 #quality-forms-results .qams-quality-forms-import-button {
   min-height: 2.4rem;
   padding-inline: 1rem;
-  background: #123b68;
-  border-color: #123b68;
+  background: var(--bs-primary);
+  border-color: var(--bs-primary);
   font-size: 0.8rem;
   white-space: nowrap;
 }
@@ -1179,48 +1185,57 @@
   min-width: 36rem;
 }
 
-#quality-forms-results .table thead {
+:is(#quality-forms-results, .qams-quality-form-requests) .table thead {
   --bs-table-header-bg-color: #f3f6fa;
   --bs-heading-color: #58718f;
 }
 
-#quality-forms-results .table thead th {
+:is(#quality-forms-results, .qams-quality-form-requests) .table thead th {
   padding-block: 0.8rem;
   border-bottom: 1px solid #e0e8f2;
   background-color: color-mix(in srgb, var(--qams-sky-blue) 16%, #fff);
-  color: #58718f;
+  color: #315d82;
   font-size: 0.72rem;
   font-weight: 700;
   letter-spacing: 0.035em;
   text-transform: uppercase;
 }
 
-#quality-forms-results .table tbody tr {
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody tr {
   transition: background-color 140ms ease;
 }
 
-#quality-forms-results .table tbody tr:hover {
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody tr:hover {
   --bs-table-bg: #f8fafd;
 }
 
-#quality-forms-results .table tbody th,
-#quality-forms-results .table tbody td {
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody th,
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody td {
   padding-block: 0.9rem;
   font-size: 0.8rem;
   border-bottom-color: #e8edf4;
   vertical-align: middle;
 }
 
-#quality-forms-results .table tbody th {
+:is(#quality-forms-results, .qams-quality-form-requests) .table .qams-quality-form-filename {
+  white-space: nowrap;
+  text-transform: none;
+}
+
+:is(#quality-forms-results, .qams-quality-form-requests) .table .qams-quality-form-office {
+  white-space: nowrap;
+}
+
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody th {
   color: #16385f;
   font-weight: 600;
 }
 
-#quality-forms-results .table tbody tr:last-child > * {
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody tr:last-child > * {
   border-bottom: 0;
 }
 
-#quality-forms-results .table tbody tr[tabindex] {
+:is(#quality-forms-results, .qams-quality-form-requests) .table tbody tr[tabindex] {
   cursor: pointer;
 }
 
@@ -1303,6 +1318,19 @@
   white-space: normal;
   line-height: 1.25;
   overflow-wrap: normal;
+}
+
+:is(#gad-proposals, #gad-accomplishments) .table {
+  --bs-table-color: #16385f;
+  color: #16385f;
+}
+
+:is(#gad-proposals, #gad-accomplishments) .table thead th {
+  color: #315d82;
+}
+
+:is(#gad-proposals, #gad-accomplishments) .table tbody :is(th, td) {
+  color: #16385f;
 }
 
 .qams-gad-proposals-scroll {
@@ -1518,6 +1546,25 @@
   overflow-y: auto;
 }
 
+.qams-qf-details-modal.qams-qf-metadata-only-modal .modal-dialog {
+  top: 12vh;
+  left: calc(50vw - 18vw);
+  width: 36vw;
+  height: auto;
+  max-height: 76vh;
+}
+
+.qams-qf-details-modal.qams-qf-metadata-only-modal,
+.qams-qf-details-modal.qams-qf-metadata-only-modal.show {
+  z-index: 1090 !important;
+  opacity: 1 !important;
+}
+
+.qams-qf-details-modal.qams-qf-metadata-only-modal .modal-content {
+  height: auto;
+  max-height: 76vh;
+}
+
 .qams-qf-google-modal .qams-quality-file-preview {
   height: 100%;
 }
@@ -1538,6 +1585,14 @@
   .qams-qf-details-modal .modal-dialog {
     top: 3vh;
     height: 27dvh;
+  }
+
+  .qams-qf-details-modal.qams-qf-metadata-only-modal .modal-dialog {
+    top: 10vh;
+    left: 4vw;
+    width: 92vw;
+    height: auto;
+    max-height: 80vh;
   }
 
   .qams-qf-google-modal .modal-dialog {
@@ -2016,4 +2071,271 @@ h5.qams-ces-section-title {
     width: 100%;
     flex-basis: auto;
   }
+}
+
+.qams-quality-forms-workspace #quality-forms-results {
+  min-inline-size: 0;
+}
+
+.qams-qf-insight-card .card-header {
+  border-bottom: 0;
+}
+
+.qams-qf-insight-card .card-header > .avatar {
+  display: inline-grid;
+  flex: 0 0 2rem;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  padding: 0;
+  line-height: 1;
+}
+
+.qams-qf-insight-card .card-header > .avatar .icon-base {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  font-size: 1.125rem;
+  line-height: 1;
+}
+
+.qams-qf-recent-list {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.qams-qf-download-chart-card .card-body {
+  min-width: 0;
+}
+
+.qams-qf-download-chart {
+  min-height: 12.8rem;
+}
+
+.qams-qf-download-chart .apexcharts-canvas,
+.qams-qf-download-chart svg {
+  max-width: 100%;
+}
+
+.qams-qf-recent-counts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.qams-qf-recent-counts > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.625rem;
+  background: #f5f8fc;
+  color: #58718f;
+  font-size: 0.75rem;
+}
+
+.qams-qf-recent-counts strong {
+  color: #16385f;
+  font-size: 1rem;
+}
+
+.qams-qf-recent-list li {
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid #e8edf4;
+}
+
+.qams-qf-recent-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.qams-qf-recent-name {
+  min-inline-size: 0;
+  color: #16385f;
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.qams-qf-recent-empty {
+  color: #8a8d9f;
+  font-size: 0.75rem;
+}
+
+.qams-qf-recent-samples {
+  padding: 0.75rem;
+  border: 1px dashed #d9dfeb;
+  border-radius: 0.625rem;
+  background: #fafbfe;
+}
+
+.qams-qf-hero {
+  min-height: 9.5rem;
+  overflow: visible;
+  border-color: #0e345d;
+  background:
+    radial-gradient(ellipse at 72% 115%, rgb(34 157 255 / 35%) 0 20%, transparent 20.5%),
+    linear-gradient(165deg, #073b9a 0%, #092c80 52%, #061b5b 100%);
+}
+
+.qams-qf-hero::after {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 0.45rem;
+  background: linear-gradient(90deg, #60d5ff, #f2fbff 44%, #39aaff 72%, #93e8ff);
+  clip-path: polygon(0 35%, 23% 100%, 48% 42%, 74% 100%, 100% 20%, 100% 100%, 0 100%);
+  content: '';
+}
+
+.qams-qf-hero .card-body {
+  display: block;
+  min-height: 9.5rem;
+  padding: 1rem 1.2rem;
+}
+
+.qams-qf-instructions {
+  position: relative;
+  z-index: 3;
+  width: min(82%, 62rem);
+}
+
+.qams-qf-instructions-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin-bottom: 0.65rem;
+}
+
+.qams-qf-download-icon {
+  display: grid;
+  width: 2.6rem;
+  height: 2.6rem;
+  flex: 0 0 2.6rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #1687f8;
+  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 18%);
+  color: #fff;
+  font-size: 1.45rem;
+}
+
+.qams-qf-instructions-heading > div {
+  padding-left: 0.75rem;
+  border-left: 1px solid rgb(255 255 255 / 50%);
+}
+
+.qams-qf-instructions-title {
+  margin: 0;
+  color: #fff;
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.qams-qf-instructions-subtitle {
+  margin: 0.1rem 0 0;
+  color: rgb(255 255 255 / 82%);
+  font-size: 0.7rem;
+}
+
+.qams-qf-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.8rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.qams-qf-steps li {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 2.8rem;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid rgb(255 255 255 / 85%);
+  border-radius: 0.85rem;
+  background: linear-gradient(115deg, #fff 0%, #eaf5ff 100%);
+  box-shadow: 0 0.3rem 0.8rem rgb(0 15 60 / 28%), inset 0 1px 0 #fff;
+  color: #123566;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.qams-qf-steps li:not(:last-child)::after {
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  right: -1.5rem;
+  display: grid;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 2px solid #0c57bd;
+  border-radius: 50%;
+  background:
+    linear-gradient(45deg, transparent 43%, #0754b8 45% 57%, transparent 59%) 52% 42% / 0.36rem 0.36rem no-repeat,
+    linear-gradient(-45deg, transparent 43%, #0754b8 45% 57%, transparent 59%) 52% 58% / 0.36rem 0.36rem no-repeat,
+    #fff;
+  transform: translateY(-50%);
+}
+
+.qams-qf-step-number {
+  position: absolute;
+  z-index: 2;
+  top: -0.65rem;
+  left: 50%;
+  display: grid;
+  width: 1.45rem;
+  height: 1.45rem;
+  place-items: center;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #087cf0;
+  box-shadow: 0 0.1rem 0.25rem rgb(0 0 0 / 30%);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  transform: translateX(-50%);
+}
+
+.qams-qf-step-icon {
+  flex: 0 0 auto;
+  margin-inline: 0.15rem;
+  color: #087cf0;
+  font-size: 1.35rem;
+}
+
+@media (max-width: 767.98px) {
+  .qams-qf-instructions {
+    width: calc(100% - 8rem);
+  }
+
+  .qams-qf-steps {
+    grid-template-columns: repeat(3, minmax(7rem, 1fr));
+    gap: 1rem;
+    margin-top: 0.9rem;
+    overflow-x: auto;
+  }
+
+  .qams-qf-steps li {
+    font-size: 0.62rem;
+    padding-inline: 0.55rem;
+  }
+
+  .qams-qf-steps li:not(:last-child)::after {
+    right: -0.85rem;
+  }
+}
+
+/* Keep rounded corners on the table shell, with square table cells inside it. */
+table.table :is(thead, tbody, tfoot) > tr > * {
+  border-radius: 0 !important;
 }

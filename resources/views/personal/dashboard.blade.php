@@ -163,8 +163,8 @@
 
     @foreach ([
         'system-17' => 'Student Enrollment and Academic Profile',
-        'human-resources' => 'HRMIS Workforce Analytics',
-        'system-13' => 'GAD Analytics',
+        'human-resources' => 'Human Resources and Workforce Profile',
+        'system-13' => 'Gender and Development Profile',
         'research-management' => 'RIES Analytics',
         'sustainability-planning' => 'Sustainability (Planning)',
     ] as $systemKey => $analyticsTitle)

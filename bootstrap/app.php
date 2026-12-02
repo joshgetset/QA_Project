@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     $middleware->alias([
       'ces.api-key' => \App\Http\Middleware\EnsureCesApiKey::class,
       'source.api-key' => \App\Http\Middleware\EnsureSourceApiKey::class,
+      'qams.roles' => \App\Http\Middleware\EnsureQamsRoleAccess::class,
     ]);
   })
   ->withExceptions(function (Exceptions $exceptions) {

@@ -1,12 +1,13 @@
 @php
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+$canManageQualityForms = auth()->user()?->isQamsAdministrator() ?? false;
 @endphp
 <aside id="layout-menu" class="layout-menu menu-vertical menu">
 
     <!-- ! Hide app brand if navbar-full -->
     <div class="app-brand demo">
-        <a href="{{ route('dashboard-analytics') }}" class="app-brand-link qams-brand">
+        <a href="{{ $canManageQualityForms ? route('dashboard-analytics') : route('quality-forms') }}" class="app-brand-link qams-brand">
             <img class="qams-brand-logo" src="{{ asset('assets/img/custom/Southern_Leyte_State_University logo.png') }}" alt="Southern Leyte State University" />
             <span class="app-brand-text demo menu-text fw-semibold ms-2">QAMS</span>
         </a>
@@ -20,6 +21,7 @@ use Illuminate\Support\Str;
 
     <ul class="menu-inner py-1">
         @foreach ($menuData[0]->menu as $menu)
+        @if ($canManageQualityForms || ($menu->slug ?? null) === 'quality-forms-menu' || ($menu->menuHeader ?? null) === 'Quality Management')
 
         {{-- adding active and open class if child is active --}}
 
@@ -42,7 +44,7 @@ use Illuminate\Support\Str;
         if ($currentRouteName === $menu->slug) {
         $activeClass = isset($menu->submenu) ? 'active open' : 'active';
         }
-        elseif ($isQualityFormsMenu && $currentRouteName === 'quality-forms') {
+        elseif ($isQualityFormsMenu && str_starts_with($currentRouteName, 'quality-forms')) {
         $activeClass = 'open';
         }
         elseif (isset($menu->submenu)) {
@@ -84,6 +86,7 @@ use Illuminate\Support\Str;
             @include('layouts.sections.menu.submenu',['menu' => $menu->submenu])
             @endisset
         </li>
+        @endif
         @endif
         @endforeach
     </ul>

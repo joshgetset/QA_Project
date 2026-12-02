@@ -5,6 +5,7 @@ namespace App\Models;
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
@@ -49,9 +50,31 @@ class User extends Authenticatable
     public function canImportQualityForms(): bool
     {
         $email = strtolower((string) $this->email);
-        $domain = config('quality_forms.importer_domain');
+        $adminEmail = config('access.admin_email');
 
-        return in_array($email, config('quality_forms.importers'), true)
-            || ($domain !== '' && str_ends_with($email, '@'.$domain));
+        return ($adminEmail !== '' && hash_equals($adminEmail, $email))
+            || in_array($email, config('quality_forms.importers'), true);
+    }
+
+    public function isQamsAdministrator(): bool
+    {
+        $adminEmail = config('access.admin_email');
+
+        return $adminEmail !== '' && hash_equals($adminEmail, strtolower((string) $this->email));
+    }
+
+    public function canManageQualityForms(): bool
+    {
+        return $this->canImportQualityForms();
+    }
+
+    public function qualityFormRequests(): HasMany
+    {
+        return $this->hasMany(QualityFormRequest::class);
+    }
+
+    public function qualityFormDownloadRequests(): HasMany
+    {
+        return $this->hasMany(QualityFormDownloadRequest::class);
     }
 }

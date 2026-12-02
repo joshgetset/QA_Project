@@ -36,12 +36,23 @@ document.addEventListener('DOMContentLoaded', function () {
   layoutMenuEl.forEach(function (element) {
     menu = new Menu(element, {
       orientation: 'vertical',
-      closeChildren: false
+      closeChildren: false,
+      accordion: false
     });
     // Change parameter to true if you want scroll animation
     window.Helpers.scrollToActive((animate = false));
     window.Helpers.mainMenu = menu;
   });
+
+  const navbar = document.getElementById('layout-navbar');
+  if (navbar && document.documentElement.classList.contains('layout-navbar-fixed')) {
+    const updateNavbarDocking = () => {
+      navbar.classList.toggle('qams-navbar-docked', window.scrollY >= navbar.offsetHeight);
+    };
+    updateNavbarDocking();
+    window.addEventListener('scroll', updateNavbarDocking, { passive: true });
+    window.addEventListener('resize', updateNavbarDocking);
+  }
 
   // Initialize menu togglers and bind click on each
   let menuToggler = document.querySelectorAll('.layout-menu-toggle');

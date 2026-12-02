@@ -228,6 +228,13 @@
                                 tabindex="0" aria-haspopup="dialog" aria-describedby="gad-pdf-preview-instructions"
                                 data-gad-documents data-gad-reference="{{ $proposal->reference }}"
                                 data-gad-proposal-pdf="{{ $proposal->proposal_pdf }}" data-gad-hgdg-pdf="{{ $proposal->hgdg_pdf }}"
+                                data-gad-meta-kind="Proposal" data-gad-meta-title="{{ $proposal->title }}"
+                                data-gad-meta-proposed-on="{{ $proposal->proposed_on ?? '—' }}"
+                                data-gad-meta-budget="{{ $money($proposal->budget) }}"
+                                data-gad-meta-attribution="{{ $money($proposal->attribution) }}"
+                                data-gad-meta-department="{{ $proposal->department ?? '—' }}"
+                                data-gad-meta-beneficiaries="{{ $count($proposal->beneficiary_total) }}"
+                                data-gad-meta-status="{{ ucfirst($proposal->outcome) }}"
                             @endif>
                                 <th scope="row" class="text-nowrap">{{ $proposal->reference }}</th>
                                 <td><span class="qams-gad-proposal-title" title="{{ $proposal->title }}">{{ $proposal->title }}</span></td>
@@ -267,7 +274,13 @@
                     </thead>
                     <tbody>
                         @forelse ($gad['accomplishments'] as $report)
-                            <tr @if ($report->accomplishment_pdf_file) tabindex="0" aria-haspopup="dialog" aria-describedby="gad-pdf-preview-instructions" data-gad-pdf="{{ $report->accomplishment_pdf_file }}" data-gad-pdf-title="Accomplishment Report PDF · {{ $report->reference }}" @endif>
+                            <tr @if ($report->accomplishment_pdf_file) tabindex="0" aria-haspopup="dialog" aria-describedby="gad-pdf-preview-instructions" data-gad-pdf="{{ $report->accomplishment_pdf_file }}" data-gad-pdf-title="Accomplishment Report PDF · {{ $report->reference }}"
+                                data-gad-meta-kind="Accomplishment report" data-gad-meta-reference="{{ $report->reference }}"
+                                data-gad-meta-title="{{ $report->title }}" data-gad-meta-ended-on="{{ $report->ended_on ?? '—' }}"
+                                data-gad-meta-participants="{{ $count($report->participants) }}"
+                                data-gad-meta-actual-budget="{{ $money($report->actual_budget_use) }}"
+                                data-gad-meta-attribution="{{ $money($report->attribution) }}"
+                                data-gad-meta-status="{{ ucfirst(str_replace('_', ' ', $report->review_status ?? $report->status)) }}" @endif>
                                 <th scope="row" class="text-nowrap">{{ $report->reference }}</th>
                                 <td><span class="qams-gad-proposal-title" title="{{ $report->title }}">{{ $report->title }}</span></td>
                                 <td class="text-nowrap">{{ $report->ended_on ?? '—' }}</td>

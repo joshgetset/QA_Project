@@ -24,6 +24,21 @@ const dismissBanners = root => {
 };
 dismissBanners(document);
 
+const downloadRequestModal = document.querySelector('#quality-form-download-request');
+downloadRequestModal?.addEventListener('show.bs.modal', event => {
+  const trigger = event.relatedTarget;
+  if (!(trigger instanceof HTMLElement)) return;
+  downloadRequestModal.querySelector('[data-request-document-id-field]').value = trigger.dataset.requestDocumentId || '';
+  downloadRequestModal.querySelector('[data-request-document-name-field]').textContent = trigger.dataset.requestDocumentName || '';
+});
+if (downloadRequestModal?.hasAttribute('data-reopen')) {
+  const documentId = downloadRequestModal.querySelector('[data-request-document-id-field]').value;
+  const documentRow = [...document.querySelectorAll('[data-preview-document-id]')]
+    .find(row => row.dataset.previewDocumentId === documentId);
+  downloadRequestModal.querySelector('[data-request-document-name-field]').textContent = documentRow?.dataset.previewName || 'Selected form';
+  Modal.getOrCreateInstance(downloadRequestModal).show();
+}
+
 document.querySelectorAll('#quality-forms-office-filter, #quality-forms-status-filter').forEach(filter => {
   filter.addEventListener('change', () => filter.form.requestSubmit());
 });
@@ -892,6 +907,7 @@ if (listPreview) {
   const previewModal = Modal.getOrCreateInstance(listPreview, { backdrop: false, keyboard: false });
   listPreview.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
   const content = listPreview.querySelector('[data-preview-content]');
+  const metadataOnly = listPreview.dataset.metadataOnly === 'true';
   const filename = listPreview.querySelector('[data-preview-name]');
   const metadataPanel = listPreview.querySelector('.qams-quality-file-metadata');
   content.classList.remove('col-12', 'col-lg-8', 'order-2');
@@ -899,6 +915,7 @@ if (listPreview) {
   metadataPanel.querySelector('h6')?.remove();
   const metadataModal = document.createElement('div');
   metadataModal.className = 'modal fade qams-qf-details-modal';
+  if (metadataOnly) metadataModal.classList.add('qams-qf-metadata-only-modal');
   metadataModal.tabIndex = -1;
   metadataModal.setAttribute('role', 'dialog');
   metadataModal.setAttribute('aria-labelledby', 'quality-form-file-details-title');
@@ -909,7 +926,11 @@ if (listPreview) {
   metadataPanel.classList.add('modal-body', 'qams-quality-file-metadata');
   metadataModal.querySelector('.modal-content').append(metadataPanel);
   document.body.append(metadataModal);
-  const metadataModalInstance = Modal.getOrCreateInstance(metadataModal, { backdrop: false, focus: false, keyboard: false });
+  const metadataModalInstance = Modal.getOrCreateInstance(metadataModal, {
+    backdrop: metadataOnly,
+    focus: metadataOnly,
+    keyboard: metadataOnly
+  });
   const metadata = Object.fromEntries([...metadataModal.querySelectorAll('[data-preview-meta]')]
     .map(element => [element.dataset.previewMeta, element]));
   let syncingModalClose = false;
@@ -976,6 +997,11 @@ if (listPreview) {
         : key === 'size' ? formatBytes(Number(button.dataset.previewSize))
           : button.dataset[`preview${key.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')}`] || '—';
     }
+    if (metadataOnly) {
+      metadataModalInstance.show(button);
+      return;
+    }
+
     const status = document.createElement('p');
     status.className = 'p-4 mb-0';
     const request = new AbortController();

@@ -46,9 +46,11 @@ use Illuminate\Support\Str;
           <i class="qams-submenu-icon menu-icon icon-base ri {{ $submenu->railIcon ?? 'ri-file-list-3-line' }}" aria-hidden="true"></i>
           @endif
           <div>{{ isset($submenu->name) ? __($submenu->name) : '' }}</div>
-          @isset($submenu->badge)
+          @if (($submenu->slug ?? null) === 'quality-forms.requests' && $canManageQualityForms && ($pendingDownloadRequestCount ?? 0) > 0)
+            <span class="badge rounded-pill bg-danger ms-auto qams-sidebar-request-count" aria-label="{{ $pendingDownloadRequestCount }} pending download requests">{{ $pendingDownloadRequestCount > 99 ? '99+' : $pendingDownloadRequestCount }}</span>
+          @elseif (isset($submenu->badge))
             <div class="badge bg-{{ $submenu->badge[0] }} rounded-pill ms-auto">{{ $submenu->badge[1] }}</div>
-          @endisset
+          @endif
         </a>
 
         {{-- submenu --}}

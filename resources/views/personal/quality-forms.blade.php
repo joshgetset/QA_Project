@@ -1,4 +1,4 @@
-@extends('layouts/contentNavbarLayout')
+﻿@extends('layouts/contentNavbarLayout')
 
 @section('title', 'Quality Forms')
 
@@ -8,6 +8,7 @@
 
 @section('page-script')
     @vite('resources/assets/js/quality-form-editor.js')
+    @vite('resources/assets/js/quality-forms-download-chart.js')
 @endsection
 
 @section('content')
@@ -16,11 +17,43 @@
             <h4 class="qams-ces-section-title mb-1">Quality Forms</h4>
             <p class="text-body-secondary mb-0">Find, preview, and manage quality forms by office.</p>
         </div>
-        <a class="btn btn-outline-primary" href="{{ route('dashboard-analytics') }}">
-            <i class="icon-base ri ri-arrow-left-line me-1" aria-hidden="true"></i>
-            Systems Overview
-        </a>
+        @if ($canImport)
+            <a class="btn btn-outline-primary" href="{{ route('dashboard-analytics') }}">
+                <i class="icon-base ri ri-arrow-left-line me-1" aria-hidden="true"></i>
+                Systems Overview
+            </a>
+        @endif
     </div>
+    @unless ($canImport)
+        <article class="card qams-summary-card qams-summary-primary qams-summary-greeting qams-qf-hero mb-4">
+            <img class="qams-greeting-overlay" src="{{ asset('assets/img/custom/whiteStripe.png') }}" alt="" aria-hidden="true" />
+            <div class="qams-greeting-figure" aria-hidden="true">
+                <img class="qams-greeting-person" src="{{ asset('assets/img/custom/tikarol.png') }}" alt="" />
+            </div>
+            <div class="card-body">
+                <div class="qams-qf-instructions" aria-label="How to request a form download">
+                    <div class="qams-qf-instructions-heading">
+                        <span class="qams-qf-download-icon" aria-hidden="true"><i class="icon-base ri ri-download-cloud-2-line"></i></span>
+                        <div>
+                            <h5 class="qams-qf-instructions-title">How to Request a Download</h5>
+                            <p class="qams-qf-instructions-subtitle">Follow these simple steps to submit a download request.</p>
+                        </div>
+                    </div>
+                    <ol class="qams-qf-steps">
+                        <li><span class="qams-qf-step-number">1</span><i class="icon-base ri ri-file-list-3-line qams-qf-step-icon" aria-hidden="true"></i><span>Choose a form</span></li>
+                        <li><span class="qams-qf-step-number">2</span><i class="icon-base ri ri-search-eye-line qams-qf-step-icon" aria-hidden="true"></i><span>Review its details</span></li>
+                        <li><span class="qams-qf-step-number">3</span><i class="icon-base ri ri-download-line qams-qf-step-icon" aria-hidden="true"></i><span>Request with a reason</span></li>
+                    </ol>
+                </div>
+            </div>
+        </article>
+    @endunless
+    @if (session('role_access_message'))
+        <div class="alert alert-info" role="status" data-dismiss-banner>{{ session('role_access_message') }}</div>
+    @endif
+    @if (session('download_request_submitted') || session('download_request_status'))
+        <div class="alert alert-info" role="status" data-dismiss-banner>{{ session('download_request_submitted') ?? session('download_request_status') }}</div>
+    @endif
     @if ($canImport)
         @if (session('quality_forms_drive_status'))
             <div class="alert alert-success" role="status" data-dismiss-banner>{{ session('quality_forms_drive_status') }}</div>
@@ -120,8 +153,9 @@
                 @method('DELETE')
             </form>
         @endif
+    @endif
 
-        @php($filters = array_filter(compact('office', 'status', 'search'), fn ($value) => $value !== null && $value !== ''))
+    @if ($canImport)
         <section id="quality-forms-metrics" class="row g-3 mb-4" aria-label="Quality Forms metrics">
             @foreach ([
                 ['label' => 'Total Active QFs', 'value' => $formMetrics['total_active'], 'icon' => 'ri-file-list-3-line'],
@@ -146,11 +180,15 @@
                 </div>
             @endforeach
         </section>
+    @endif
+
+    @php($filters = array_filter(compact('office', 'status', 'search'), fn ($value) => $value !== null && $value !== ''))
 
         <p id="quality-forms-search-feedback" class="text-danger" role="status" hidden></p>
         <p id="quality-forms-word-download-feedback" class="text-body-secondary" role="status" hidden></p>
-        <span id="quality-forms-preview-instructions" hidden>Press Enter or Space to open the preview.</span>
-        <section class="card mb-4 qams-quality-forms-results" id="quality-forms-results" aria-label="Quality Forms" aria-live="polite">
+        <div class="row g-3 align-items-start qams-quality-forms-workspace">
+            <div class="col-12 {{ $canImport ? 'col-xl-8' : 'col-xl-12' }}">
+            <section class="card qams-quality-forms-results" id="quality-forms-results" aria-label="Quality Forms" aria-live="polite">
                 <form method="GET" action="{{ route('quality-forms') }}" class="qams-quality-forms-toolbar">
                     <div class="qams-quality-forms-search-field">
                         <label for="quality-forms-search" class="form-label qams-ces-filter-label">Search quality forms</label>
@@ -178,30 +216,32 @@
                             @endforeach
                         </select>
                     </div>
-                    @if ($zipAvailable)
+                    @if ($canImport && $zipAvailable)
                         <button type="button" class="btn btn-primary qams-quality-forms-import-button" data-bs-toggle="modal" data-bs-target="#quality-forms-import">
                             <i class="icon-base ri ri-upload-2-line me-1" aria-hidden="true"></i>Import Forms
                         </button>
                     @endif
-                    <details class="qams-quality-forms-actions-disclosure">
-                        <summary>More actions</summary>
-                        <div class="qams-quality-forms-toolbar-actions">
-                            @if ($canImport && $allDocumentCount > 0)
-                                <button type="submit" form="quality-forms-delete-all-form" class="btn btn-outline-danger">
-                                    <i class="icon-base ri ri-delete-bin-line me-1" aria-hidden="true"></i>Delete All Forms
-                                </button>
-                            @endif
-                            <a class="btn btn-outline-primary" href="{{ route('quality-forms.template') }}">Header &amp; Footer Settings</a>
-                        </div>
-                    </details>
+                    @if ($canImport)
+                        <details class="qams-quality-forms-actions-disclosure">
+                            <summary>More actions</summary>
+                            <div class="qams-quality-forms-toolbar-actions">
+                                @if ($allDocumentCount > 0)
+                                    <button type="submit" form="quality-forms-delete-all-form" class="btn btn-outline-danger">
+                                        <i class="icon-base ri ri-delete-bin-line me-1" aria-hidden="true"></i>Delete All Forms
+                                    </button>
+                                @endif
+                                <a class="btn btn-outline-primary" href="{{ route('quality-forms.template') }}">Header &amp; Footer Settings</a>
+                            </div>
+                        </details>
+                    @endif
                 </form>
                 <div class="table-responsive">
                     <table class="table mb-0 align-middle" aria-label="Imported quality forms">
                         <thead>
                             <tr>
+                                <th scope="col">{{ $canImport ? 'Action' : 'Download' }}</th>
                                 <th scope="col">File</th>
                                 <th scope="col">Office</th>
-                                <th scope="col">Action</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -209,17 +249,15 @@
                                 @php($extension = strtolower(pathinfo($document->filename, PATHINFO_EXTENSION)))
                                 <tr tabindex="0" aria-controls="quality-form-list-preview" aria-haspopup="dialog"
                                     aria-describedby="quality-forms-preview-instructions" data-form-preview data-form-preview-row
-                                    data-word-preview-url="{{ route('quality-forms.preview-word', $document) }}"
-                                    data-preview-name="{{ $document->filename }}" data-preview-office="{{ $offices[$document->office_code] ?? 'Unassigned' }}"
+                                    data-preview-document-id="{{ $document->id }}"
+                                    @if ($canImport) data-word-preview-url="{{ route('quality-forms.preview-word', $document) }}" @endif
+                                    data-preview-name="{{ $document->display_filename }}" data-preview-office="{{ $offices[$document->office_code] ?? 'Unassigned' }}"
                                     data-preview-type="{{ strtoupper($extension) }}" data-preview-size="{{ $document->size }}"
                                     data-preview-downloads="{{ $document->download_count }}"
                                     data-preview-imported="{{ $document->created_at?->format('M j, Y') ?? 'Unknown' }}"
                                     data-preview-status="{{ $document->status ? ($statuses[$document->status] ?? $document->status) : 'Active' }}">
-                                    <th scope="row" class="text-break">
-                                        {{ $document->filename }}
-                                    </th>
-                                    <td class="text-break">{{ $offices[$document->office_code] ?? 'Unassigned' }}</td>
                                     <td>
+                                        @if ($canImport)
                                         <div class="dropdown">
                                             <button type="button" class="btn btn-sm btn-icon dropdown-toggle hide-arrow shadow-none"
                                                 data-bs-toggle="dropdown" aria-expanded="false" aria-label="Form actions" title="Form actions">
@@ -257,7 +295,27 @@
                                             </form>
                                             </div>
                                         </div>
+                                        @else
+                                            @php($downloadStatus = $downloadRequestStatuses->get($document->id)?->status)
+                                            @if ($downloadStatus === 'approved')
+                                                @if ($extension === 'pdf')
+                                                    <a href="{{ route('quality-forms.download-word', $document) }}" class="btn btn-sm btn-outline-primary" data-form-download-word>Download</a>
+                                                @else
+                                                    <a href="{{ route('quality-forms.download', $document) }}" class="btn btn-sm btn-outline-primary" data-form-download>Download</a>
+                                                @endif
+                                            @elseif ($downloadStatus === 'pending')
+                                                <span class="badge bg-label-warning">Pending DIO approval</span>
+                                            @else
+                                                <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                                                    data-bs-target="#quality-form-download-request" data-request-document-id="{{ $document->id }}"
+                                                    data-request-document-name="{{ $document->display_filename }}">Request download</button>
+                                            @endif
+                                        @endif
                                     </td>
+                                    <th scope="row" class="qams-quality-form-filename" title="{{ $document->display_filename }}">
+                                        {{ $document->display_filename }}
+                                    </th>
+                                    <td class="qams-quality-form-office">{{ $offices[$document->office_code] ?? 'Unassigned' }}</td>
                                 </tr>
                             @empty
                                 <tr><td colspan="3">{{ $filters ? 'No quality forms match your search or filters.' : 'No quality forms have been imported yet.' }}</td></tr>
@@ -268,8 +326,111 @@
                 @if ($documents->hasPages())
                     <div class="card-footer pb-0">{{ $documents->links('pagination::bootstrap-5') }}</div>
                 @endif
-        </section>
-        <div class="modal fade" id="quality-form-list-preview" tabindex="-1" aria-labelledby="quality-form-list-preview-title" aria-hidden="true">
+            </section>
+            </div>
+            @if ($canImport)
+            <aside class="col-12 col-xl-4 d-grid gap-3" aria-label="Quality Forms insights">
+                <section class="card qams-qf-insight-card qams-qf-download-chart-card" aria-labelledby="qf-office-metrics-title">
+                    <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <h5 class="card-title mb-1" id="qf-office-metrics-title">Top 5 Most Downloaded</h5>
+                            <p class="small text-body-secondary mb-0">Files by owning office</p>
+                        </div>
+                        <span class="avatar avatar-sm rounded bg-label-primary" aria-hidden="true"><i class="icon-base ri ri-bar-chart-grouped-line"></i></span>
+                    </div>
+                    <div class="card-body pt-0">
+                        @if ($topDownloadedForms->isNotEmpty())
+                            <div id="qf-download-chart" class="qams-qf-download-chart" role="img" aria-label="Bar chart of the five most downloaded quality forms by office"></div>
+                            <script type="application/json" id="qf-download-chart-data">@json($topDownloadedForms)</script>
+                        @else
+                            <p class="text-body-secondary small mb-0">No downloads have been recorded yet.</p>
+                        @endif
+                    </div>
+                </section>
+
+                <section class="card qams-qf-insight-card" aria-labelledby="qf-recent-metrics-title">
+                    <div class="card-header d-flex align-items-center justify-content-between gap-2">
+                        <div>
+                            <h5 class="card-title mb-1" id="qf-recent-metrics-title">Recently Added or Revised</h5>
+                            <p class="small text-body-secondary mb-0">Approved additions and revisions in the last 30 days</p>
+                        </div>
+                        <span class="avatar avatar-sm rounded bg-label-primary" aria-hidden="true"><i class="icon-base ri ri-history-line"></i></span>
+                    </div>
+                    <div class="card-body pt-0">
+                        <div class="qams-qf-recent-counts mb-3">
+                            <div><span>Approved</span><strong>{{ number_format($recentAddedCount) }}</strong></div>
+                            <div><span>Revised</span><strong>{{ number_format($recentRevisedCount) }}</strong></div>
+                        </div>
+                        @if ($recentQualityFormActivity->isNotEmpty())
+                            <ul class="list-unstyled qams-qf-recent-list mb-0">
+                                @foreach ($recentQualityFormActivity as $activity)
+                                    <li>
+                                        <div class="d-flex align-items-start justify-content-between gap-2">
+                                            <span class="qams-qf-recent-name" title="{{ $activity['name'] }}">{{ $activity['name'] }}</span>
+                                            <span @class(['badge rounded-pill', 'bg-label-success' => $activity['type'] === 'Approved', 'bg-label-primary' => $activity['type'] === 'Revised'])>{{ $activity['type'] }}</span>
+                                        </div>
+                                        <div class="small text-body-secondary">{{ $activity['office'] }} Â· {{ $activity['at']->format('M j, Y') }}</div>
+                                    </li>
+                                @endforeach
+                            </ul>
+                        @else
+                            <div class="qams-qf-recent-empty mb-3">No recent activity recorded.</div>
+                        @endif
+                        <div class="qams-qf-recent-samples" aria-label="Sample approval and revision activity">
+                            <div class="small text-body-secondary fw-semibold mb-2">Sample activity</div>
+                            <ul class="list-unstyled qams-qf-recent-list mb-0">
+                                <li>
+                                    <div class="d-flex align-items-start justify-content-between gap-2">
+                                        <span class="qams-qf-recent-name">QF-MR20 Accomplishment Report</span>
+                                        <span class="badge bg-label-success rounded-pill">Approved</span>
+                                    </div>
+                                    <div class="small text-body-secondary">Management Review &middot; Dec 2, 2026</div>
+                                </li>
+                                <li>
+                                    <div class="d-flex align-items-start justify-content-between gap-2">
+                                        <span class="qams-qf-recent-name">QF-MR19 Matrix of Compliance</span>
+                                        <span class="badge bg-label-primary rounded-pill">Revised</span>
+                                    </div>
+                                    <div class="small text-body-secondary">Management Review &middot; Dec 1, 2026</div>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+                </section>
+            </aside>
+            @endif
+        </div>
+        @unless ($canImport)
+        <div class="modal fade" id="quality-form-download-request" tabindex="-1" aria-labelledby="quality-form-download-request-title" aria-hidden="true"
+            @if ($errors->has('reason')) data-reopen @endif>
+            <div class="modal-dialog modal-dialog-centered">
+                <form class="modal-content" method="POST" action="{{ route('quality-forms.download-requests.store') }}">
+                    @csrf
+                    <input type="hidden" name="document_id" value="{{ old('document_id') }}" data-request-document-id-field>
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="quality-form-download-request-title">Request download approval</h5>
+                        <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="mb-2">Downloading this quality form requires approval from the DIO (Document Information Officer).</p>
+                        <p class="fw-semibold mb-0" data-request-document-name-field></p>
+                        <div class="mt-3">
+                            <label for="quality-form-download-reason" class="form-label">Reason for downloading</label>
+                            <textarea id="quality-form-download-reason" name="reason" rows="3" maxlength="2000" required
+                                @class(['form-control', 'is-invalid' => $errors->has('reason')])>{{ old('reason') }}</textarea>
+                            @error('reason')<div class="invalid-feedback">{{ $message }}</div>@enderror
+                        </div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Send request</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        @endunless
+        <span id="quality-forms-preview-instructions" hidden>Press Enter or Space to open the preview.</span>
+        <div class="modal fade" id="quality-form-list-preview" data-metadata-only="{{ $canImport ? 'false' : 'true' }}" tabindex="-1" aria-labelledby="quality-form-list-preview-title" aria-hidden="true">
             <div class="modal-dialog modal-xl modal-fullscreen-sm-down modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content">
                     <div class="modal-header">
@@ -278,7 +439,7 @@
                     </div>
                     <div class="modal-body p-0 overflow-hidden">
                         <div class="row g-0 h-100">
-                            <div class="col-12 col-lg-8 order-2 qams-quality-file-preview" data-preview-content aria-live="polite">
+                            <div @class(['col-12 col-lg-8 order-2 qams-quality-file-preview' => $canImport, 'd-none' => ! $canImport]) data-preview-content aria-live="polite" @if (! $canImport) aria-hidden="true" @endif>
                                 <p class="p-4 mb-0 text-body-secondary">Choose a file to preview.</p>
                             </div>
                             <aside class="col-12 col-lg-4 order-1 qams-quality-file-metadata p-3" aria-label="File metadata">
@@ -305,12 +466,7 @@
                 </div>
             </div>
         </div>
-        @if ($zipAvailable)
+        @if ($canImport && $zipAvailable)
             @include('personal.partials.quality-form-preview-modal', ['previewTitle' => 'Preview selected file'])
         @endif
-    @else
-        <div class="card">
-            <p class="card-body mb-0 text-body-secondary">Contact the Quality Office for access to the import library.</p>
-        </div>
-    @endif
 @endsection

@@ -85,10 +85,23 @@ export const initGadAnalytics = (root = document) => {
 
   const preview = dashboard.querySelector('#gad-pdf-preview');
   const picker = dashboard.querySelector('#gad-document-picker');
+  const metadataModal = document.createElement('div');
+  metadataModal.className = 'modal fade qams-qf-details-modal';
+  metadataModal.tabIndex = -1;
+  metadataModal.setAttribute('role', 'dialog');
+  metadataModal.setAttribute('aria-labelledby', 'gad-pdf-metadata-title');
+  metadataModal.setAttribute('aria-hidden', 'true');
+  metadataModal.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="gad-pdf-metadata-title">Document details</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close document details"></button></div><div class="modal-body qams-quality-file-metadata p-3" data-gad-metadata-list></div></div></div>';
+  metadataModal.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
   // Keep the dialog and Bootstrap's backdrop in the same stacking context.
-  document.body.append(picker, preview);
+  preview.classList.add('qams-qf-google-modal');
+  preview.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
+  document.body.append(picker, preview, metadataModal);
   const pickerModal = Modal.getOrCreateInstance(picker);
-  const previewModal = Modal.getOrCreateInstance(preview);
+  const previewModal = Modal.getOrCreateInstance(preview, { backdrop: false, keyboard: false });
+  const metadataModalInstance = Modal.getOrCreateInstance(metadataModal, { backdrop: false, focus: false, keyboard: false });
+  const metadataTitle = metadataModal.querySelector('.modal-title');
+  const metadataList = metadataModal.querySelector('[data-gad-metadata-list]');
   const previewTitle = preview.querySelector('.modal-title');
   const previewFrame = preview.querySelector('iframe');
   const drivePanel = preview.querySelector('[data-gad-drive-panel]');
@@ -119,6 +132,59 @@ export const initGadAnalytics = (root = document) => {
   let driveToken = readDriveToken();
   let previewRequest = null;
   let objectUrl = null;
+  let syncingModalClose = false;
+  let sharedBackdrop = null;
+
+  const showPreviewPair = () => {
+    if (!sharedBackdrop) {
+      sharedBackdrop = document.createElement('div');
+      sharedBackdrop.className = 'modal-backdrop fade show qams-qf-shared-backdrop';
+      sharedBackdrop.addEventListener('click', () => previewModal.hide());
+      document.body.append(sharedBackdrop);
+    }
+    previewModal.show(triggeringRow);
+    metadataModalInstance.show(triggeringRow);
+  };
+
+  const showMetadata = (row, documentName) => {
+    const data = row.dataset;
+    const proposal = row.hasAttribute('data-gad-documents');
+    metadataTitle.textContent = `${data.gadMetaKind || 'Document'} details`;
+    const fields = proposal
+      ? [
+          ['Document', documentName],
+          ['GAD reference', data.gadReference],
+          ['Proposal title', data.gadMetaTitle],
+          ['Proposed date', data.gadMetaProposedOn],
+          ['Budget', data.gadMetaBudget],
+          ['GAD attribution', data.gadMetaAttribution],
+          ['Department', data.gadMetaDepartment],
+          ['Beneficiaries', data.gadMetaBeneficiaries],
+          ['Status', data.gadMetaStatus]
+        ]
+      : [
+          ['Document', documentName],
+          ['GAD reference', data.gadMetaReference],
+          ['Proposal title', data.gadMetaTitle],
+          ['Actual end date', data.gadMetaEndedOn],
+          ['Participants', data.gadMetaParticipants],
+          ['Actual budget use', data.gadMetaActualBudget],
+          ['GAD attribution', data.gadMetaAttribution],
+          ['Review status', data.gadMetaStatus]
+        ];
+    const details = document.createElement('dl');
+    details.className = 'mb-0';
+    for (const [label, value] of fields) {
+      const term = document.createElement('dt');
+      term.className = 'small text-body-secondary';
+      term.textContent = label;
+      const description = document.createElement('dd');
+      description.className = 'text-break mb-3';
+      description.textContent = value || '—';
+      details.append(term, description);
+    }
+    metadataList.replaceChildren(details);
+  };
 
   const saveDriveToken = token => {
     driveToken = token;
@@ -223,6 +289,7 @@ export const initGadAnalytics = (root = document) => {
       && source.pathname.match(/^\/file\/d\/([\w-]+)(?:\/(?:view|preview))?\/?$/);
     previewTitle.textContent = title;
     previewFrame.title = title;
+    showMetadata(triggeringRow, title);
     if (fileMatch) {
       const file = { id: fileMatch[1], resourceKey: source.searchParams.get('resourcekey') };
       driveFile = file;
@@ -240,7 +307,7 @@ export const initGadAnalytics = (root = document) => {
     } else {
       showFrame(source.href);
     }
-    previewModal.show();
+    showPreviewPair();
   };
 
   driveAuthorize.addEventListener('click', () => {
@@ -320,7 +387,22 @@ export const initGadAnalytics = (root = document) => {
     if (!event.repeat) openRow(event.target);
   });
   preview.addEventListener('shown.bs.modal', () => preview.querySelector('.btn-close').focus());
+  metadataModal.addEventListener('shown.bs.modal', () => metadataModal.querySelector('.btn-close').focus());
+  metadataModal.addEventListener('hidden.bs.modal', () => {
+    if (!syncingModalClose && preview.classList.contains('show')) {
+      syncingModalClose = true;
+      previewModal.hide();
+      syncingModalClose = false;
+    }
+  });
   preview.addEventListener('hidden.bs.modal', () => {
+    if (metadataModal.classList.contains('show')) {
+      syncingModalClose = true;
+      metadataModalInstance.hide();
+      syncingModalClose = false;
+    }
+    sharedBackdrop?.remove();
+    sharedBackdrop = null;
     previewRequest?.abort();
     previewRequest = null;
     driveFile = null;
