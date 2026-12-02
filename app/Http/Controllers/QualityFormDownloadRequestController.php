@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\QualityFormDocument;
 use App\Models\QualityFormDownloadRequest;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
 class QualityFormDownloadRequestController extends Controller
 {
-    public function store(Request $request): RedirectResponse
+    public function store(Request $request): RedirectResponse|JsonResponse
     {
         $validated = $request->validate([
             'document_id' => ['required', 'integer', 'exists:quality_form_documents,id'],
@@ -19,7 +20,10 @@ class QualityFormDownloadRequestController extends Controller
         $document = QualityFormDocument::findOrFail($validated['document_id']);
 
         if ($request->user()->canManageQualityForms()) {
-            return to_route('quality-forms')->with('role_access_message', 'QF managers can download forms directly.');
+            $message = 'QF managers can download forms directly.';
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 403)
+                : to_route('quality-forms')->with('role_access_message', $message);
         }
 
         $downloadRequest = QualityFormDownloadRequest::firstOrNew([
@@ -29,7 +33,10 @@ class QualityFormDownloadRequestController extends Controller
         $downloadRequest->reason = $validated['reason'];
 
         if ($downloadRequest->status === 'approved') {
-            return to_route('quality-forms')->with('download_request_status', 'This form already has download approval.');
+            $message = 'This form already has download approval.';
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 409)
+                : to_route('quality-forms')->with('download_request_status', $message);
         }
 
         if ($downloadRequest->status !== 'pending') {
@@ -37,12 +44,18 @@ class QualityFormDownloadRequestController extends Controller
             $downloadRequest->reviewed_by = null;
             $downloadRequest->reviewed_at = null;
         } elseif ($downloadRequest->exists) {
-            return to_route('quality-forms')->with('download_request_status', 'Your request is already waiting for DIO approval.');
+            $message = 'Your request is already waiting for DIO approval.';
+            return $request->expectsJson()
+                ? response()->json(['message' => $message], 409)
+                : to_route('quality-forms')->with('download_request_status', $message);
         }
 
         $downloadRequest->save();
 
-        return to_route('quality-forms')->with('download_request_submitted', 'Your request was sent to the Document Information Officer for approval.');
+        $message = 'Your request was sent to the Document Information Officer for approval.';
+        return $request->expectsJson()
+            ? response()->json(['message' => $message], 201)
+            : to_route('quality-forms')->with('download_request_submitted', $message);
     }
 
     public function updateStatus(Request $request, QualityFormDownloadRequest $qualityFormDownloadRequest): RedirectResponse

@@ -17,15 +17,40 @@
         </a>
     </div>
 
+    <section id="quality-forms-metrics" class="row g-3 mb-4" aria-label="Download request totals">
+        @foreach ([
+            'pending' => ['warning', 'ri-time-line'],
+            'approved' => ['success', 'ri-checkbox-circle-line'],
+            'declined' => ['danger', 'ri-close-circle-line'],
+        ] as $status => [$tone, $icon])
+            <div class="col-12 col-sm-4">
+                <article class="card qams-quality-metric-card h-100">
+                    <div class="card-body d-flex align-items-center justify-content-between gap-3">
+                        <div>
+                            <span class="qams-metric-label">{{ $downloadStatuses[$status] }}</span>
+                            <strong class="qams-metric-value">{{ number_format($requestCounts->get($status, 0)) }}</strong>
+                        </div>
+                        <span class="avatar avatar-md rounded bg-label-{{ $tone }} flex-shrink-0 qams-quality-metric-icon" aria-hidden="true">
+                            <i class="icon-base ri {{ $icon }}"></i>
+                        </span>
+                    </div>
+                </article>
+            </div>
+        @endforeach
+    </section>
+
     @if (session('status'))
         <div class="alert alert-success" role="status" data-dismiss-banner>{{ session('status') }}</div>
     @endif
 
     <section class="card mb-4 qams-quality-form-requests">
-        <div class="card-header d-flex align-items-center justify-content-between gap-2">
-            <div><h5 class="card-title mb-0">Needs Approval</h5></div>
-            <span class="badge bg-label-warning">{{ number_format($pendingRequests->total()) }}</span>
+        <div class="card-header d-flex align-items-center gap-3">
+            <span class="avatar avatar-sm rounded bg-label-warning d-inline-flex align-items-center justify-content-center" aria-hidden="true"><i class="icon-base ri ri-inbox-archive-line"></i></span>
+            <h5 class="card-title mb-0">Pending and Declined Requests</h5>
         </div>
+        @if ($pendingRequests->total() === 0)
+            <div class="card-body pt-0 text-body-secondary">No pending or declined requests.</div>
+        @else
         <div class="table-responsive">
             <table class="table align-middle mb-0">
                 <thead><tr>
@@ -36,7 +61,7 @@
                     <th scope="col">Requested</th>
                 </tr></thead>
                 <tbody>
-                    @forelse ($pendingRequests as $downloadRequest)
+                    @foreach ($pendingRequests as $downloadRequest)
                         <tr>
                             <th scope="row">{{ $downloadRequest->document?->display_filename ?? 'Form unavailable' }}</th>
                             @if ($canManage)<td>{{ $downloadRequest->requester?->name ?? 'Unknown' }}</td>@endif
@@ -58,20 +83,27 @@
                             </td>
                             <td class="text-nowrap">{{ $downloadRequest->created_at->format('M j, Y') }}</td>
                         </tr>
-                    @empty
-                        <tr><td colspan="{{ $canManage ? 5 : 4 }}" class="text-body-secondary">No download requests need approval.</td></tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
         @if ($pendingRequests->hasPages())<div class="card-footer pb-0">{{ $pendingRequests->links('pagination::bootstrap-5') }}</div>@endif
+        @endif
     </section>
 
     <section class="card qams-quality-form-requests">
-        <div class="card-header d-flex align-items-center justify-content-between gap-2">
-            <div><h5 class="card-title mb-0">Approved Download List</h5></div>
-            <span class="badge bg-label-success">{{ number_format($approvedRequests->total()) }}</span>
+        <div class="card-header d-flex align-items-center gap-3">
+            <span class="avatar avatar-sm rounded bg-label-success d-inline-flex align-items-center justify-content-center" aria-hidden="true"><i class="icon-base ri ri-download-2-line"></i></span>
+            <h5 class="card-title mb-0">Approved Downloads</h5>
         </div>
+        @if ($approvedRequests->total() === 0)
+            <div class="card-body pt-0">
+                <div class="rounded bg-label-secondary p-3">
+                    <p class="fw-semibold text-heading mb-1">No approved downloads yet</p>
+                    <p class="text-body-secondary mb-0">Forms appear here once the Document Information Officer approves the request.</p>
+                </div>
+            </div>
+        @else
         <div class="table-responsive">
             <table class="table align-middle mb-0">
                 <thead><tr>
@@ -81,9 +113,10 @@
                     <th scope="col">Approved by</th>
                     <th scope="col">Requested</th>
                     <th scope="col">Approved</th>
+                    @unless ($canManage)<th scope="col">Download</th>@endunless
                 </tr></thead>
                 <tbody>
-                    @forelse ($approvedRequests as $downloadRequest)
+                    @foreach ($approvedRequests as $downloadRequest)
                         <tr>
                             <th scope="row">{{ $downloadRequest->document?->display_filename ?? 'Form unavailable' }}</th>
                             @if ($canManage)<td>{{ $downloadRequest->requester?->name ?? 'Unknown' }}</td>@endif
@@ -91,13 +124,21 @@
                             <td>{{ $downloadRequest->reviewer?->name ?? '—' }}</td>
                             <td class="text-nowrap">{{ $downloadRequest->created_at->format('M j, Y') }}</td>
                             <td class="text-nowrap">{{ $downloadRequest->reviewed_at?->format('M j, Y') ?? '—' }}</td>
+                            @unless ($canManage)
+                                <td>
+                                    @if ($downloadRequest->document)
+                                        @php($downloadRoute = strtolower(pathinfo($downloadRequest->document->filename, PATHINFO_EXTENSION)) === 'pdf' ? 'quality-forms.download-word' : 'quality-forms.download')
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route($downloadRoute, $downloadRequest->document) }}"
+                                            aria-label="Download {{ $downloadRequest->document->display_filename }}">Download</a>
+                                    @endif
+                                </td>
+                            @endunless
                         </tr>
-                    @empty
-                        <tr><td colspan="{{ $canManage ? 6 : 5 }}" class="text-body-secondary">No approved downloads yet.</td></tr>
-                    @endforelse
+                    @endforeach
                 </tbody>
             </table>
         </div>
         @if ($approvedRequests->hasPages())<div class="card-footer pb-0">{{ $approvedRequests->links('pagination::bootstrap-5') }}</div>@endif
+        @endif
     </section>
 @endsection

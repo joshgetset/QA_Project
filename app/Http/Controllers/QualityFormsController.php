@@ -38,11 +38,17 @@ class QualityFormsController extends Controller
             ->when($status !== null, fn ($query) => $query->where('status', $status))
             ->when($search !== '', fn ($query) => $query->whereRaw("LOWER(filename) LIKE LOWER(?) ESCAPE '!'", [$filenamePattern]))
             ->paginate(10)->withQueryString();
-        $downloadRequestStatuses = QualityFormDownloadRequest::query()
-            ->where('user_id', $request->user()->id)
+        $userDownloadRequests = $request->user()->qualityFormDownloadRequests();
+        $downloadRequestStatuses = (clone $userDownloadRequests)
             ->whereIn('quality_form_document_id', $documents->getCollection()->modelKeys())
             ->get()
             ->keyBy('quality_form_document_id');
+        $recentDownloadRequests = $canImport
+            ? collect()
+            : (clone $userDownloadRequests)->with('document')->latest()->orderByDesc('id')->limit(3)->get();
+        $downloadRequestCounts = $canImport
+            ? collect()
+            : $userDownloadRequests->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
 
         $officeFormCounts = collect();
         $topDownloadedForms = collect();
@@ -90,6 +96,9 @@ class QualityFormsController extends Controller
             'uploadBatchSize' => $this->uploadBatchSize(min(QualityFormImport::MAX_UPLOAD_KIB * 1024, UploadedFile::getMaxFilesize())),
             'documents' => $documents,
             'downloadRequestStatuses' => $downloadRequestStatuses,
+            'recentDownloadRequests' => $recentDownloadRequests,
+            'downloadRequestCounts' => $downloadRequestCounts,
+            'downloadStatuses' => QualityFormDownloadRequest::STATUSES,
             'offices' => $offices,
             'officeFormCounts' => $officeFormCounts,
             'topDownloadedForms' => $topDownloadedForms,

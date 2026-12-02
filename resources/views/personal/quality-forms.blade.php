@@ -1,4 +1,4 @@
-﻿@extends('layouts/contentNavbarLayout')
+@extends('layouts/contentNavbarLayout')
 
 @section('title', 'Quality Forms')
 
@@ -26,25 +26,50 @@
     </div>
     @unless ($canImport)
         <article class="card qams-summary-card qams-summary-primary qams-summary-greeting qams-qf-hero mb-4">
-            <img class="qams-greeting-overlay" src="{{ asset('assets/img/custom/whiteStripe.png') }}" alt="" aria-hidden="true" />
             <div class="qams-greeting-figure" aria-hidden="true">
                 <img class="qams-greeting-person" src="{{ asset('assets/img/custom/tikarol.png') }}" alt="" />
             </div>
             <div class="card-body">
-                <div class="qams-qf-instructions" aria-label="How to request a form download">
-                    <div class="qams-qf-instructions-heading">
+                <section class="qams-qf-instructions" aria-labelledby="quality-forms-download-steps-title">
+                    <div class="qams-qf-instructions-heading" style="--qf-heading-stripe: url('{{ asset('assets/img/custom/whiteStripe.png') }}')">
                         <span class="qams-qf-download-icon" aria-hidden="true"><i class="icon-base ri ri-download-cloud-2-line"></i></span>
                         <div>
-                            <h5 class="qams-qf-instructions-title">How to Request a Download</h5>
-                            <p class="qams-qf-instructions-subtitle">Follow these simple steps to submit a download request.</p>
+                            <h5 id="quality-forms-download-steps-title" class="qams-qf-instructions-title">How to Request a Download</h5>
                         </div>
                     </div>
-                    <ol class="qams-qf-steps">
-                        <li><span class="qams-qf-step-number">1</span><i class="icon-base ri ri-file-list-3-line qams-qf-step-icon" aria-hidden="true"></i><span>Choose a form</span></li>
-                        <li><span class="qams-qf-step-number">2</span><i class="icon-base ri ri-search-eye-line qams-qf-step-icon" aria-hidden="true"></i><span>Review its details</span></li>
-                        <li><span class="qams-qf-step-number">3</span><i class="icon-base ri ri-download-line qams-qf-step-icon" aria-hidden="true"></i><span>Request with a reason</span></li>
+                    <ol class="qams-qf-steps" role="list">
+                        <li>
+                            <span class="qams-qf-step-number" aria-hidden="true">1</span>
+                            <div>
+                                <span class="qams-qf-step-title">
+                                    <i class="icon-base ri ri-file-list-3-line qams-qf-step-icon" aria-hidden="true"></i>
+                                    <span>Choose a form</span>
+                                </span>
+                                <small class="qams-qf-step-description">Search or filter.</small>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="qams-qf-step-number" aria-hidden="true">2</span>
+                            <div>
+                                <span class="qams-qf-step-title">
+                                    <i class="icon-base ri ri-search-eye-line qams-qf-step-icon" aria-hidden="true"></i>
+                                    <span>Review its details</span>
+                                </span>
+                                <small class="qams-qf-step-description">Preview the form.</small>
+                            </div>
+                        </li>
+                        <li>
+                            <span class="qams-qf-step-number" aria-hidden="true">3</span>
+                            <div>
+                                <span class="qams-qf-step-title">
+                                    <i class="icon-base ri ri-download-line qams-qf-step-icon" aria-hidden="true"></i>
+                                    <span>Request with a reason</span>
+                                </span>
+                                <small class="qams-qf-step-description">Enter your reason.</small>
+                            </div>
+                        </li>
                     </ol>
-                </div>
+                </section>
             </div>
         </article>
     @endunless
@@ -155,24 +180,27 @@
         @endif
     @endif
 
-    @if ($canImport)
-        <section id="quality-forms-metrics" class="row g-3 mb-4" aria-label="Quality Forms metrics">
-            @foreach ([
+        <section id="quality-forms-metrics" class="row g-3 mb-4" aria-label="{{ $canImport ? 'Quality Forms metrics' : 'My download request totals' }}">
+            @foreach ($canImport ? [
                 ['label' => 'Total Active QFs', 'value' => $formMetrics['total_active'], 'icon' => 'ri-file-list-3-line'],
                 ['label' => 'Total Downloads', 'value' => $formMetrics['downloads'], 'icon' => 'ri-download-2-line'],
                 ['label' => 'Newly Approved QFs', 'value' => $formMetrics['newly_approved'], 'icon' => 'ri-checkbox-circle-line'],
                 ['label' => 'Revised QFs', 'value' => $formMetrics['revised'], 'icon' => 'ri-edit-line'],
                 ['label' => 'Obsolete QFs', 'value' => $formMetrics['obsolete'], 'icon' => 'ri-archive-line'],
                 ['label' => 'QFs Due for Review', 'value' => $formMetrics['due_for_review'], 'icon' => 'ri-calendar-check-line'],
+            ] : [
+                ['label' => 'Pending Requests', 'value' => $downloadRequestCounts->get('pending', 0), 'icon' => 'ri-time-line', 'tone' => 'warning'],
+                ['label' => 'Approved Requests', 'value' => $downloadRequestCounts->get('approved', 0), 'icon' => 'ri-checkbox-circle-line', 'tone' => 'success'],
+                ['label' => 'Declined Requests', 'value' => $downloadRequestCounts->get('declined', 0), 'icon' => 'ri-close-circle-line', 'tone' => 'danger'],
             ] as $metric)
-                <div class="col-12 col-sm-6 col-xl-2 qams-quality-metric-column">
+                <div class="col-12 {{ $canImport ? 'col-sm-6 col-xl-2 qams-quality-metric-column' : 'col-sm-4' }}">
                     <article class="card qams-quality-metric-card h-100">
                         <div class="card-body d-flex align-items-center justify-content-between gap-3">
                             <div class="min-w-0">
                                 <span class="qams-metric-label">{{ $metric['label'] }}</span>
                                 <strong class="qams-metric-value" @if ($metric['label'] === 'Total Downloads') data-quality-forms-download-count @endif>{{ $metric['value'] === null ? '—' : number_format($metric['value']) }}</strong>
                             </div>
-                            <span class="avatar avatar-md rounded bg-label-primary flex-shrink-0 qams-quality-metric-icon" aria-hidden="true">
+                            <span class="avatar avatar-md rounded bg-label-{{ $metric['tone'] ?? 'primary' }} flex-shrink-0 qams-quality-metric-icon" aria-hidden="true">
                                 <i class="icon-base ri {{ $metric['icon'] }}"></i>
                             </span>
                         </div>
@@ -180,14 +208,13 @@
                 </div>
             @endforeach
         </section>
-    @endif
 
     @php($filters = array_filter(compact('office', 'status', 'search'), fn ($value) => $value !== null && $value !== ''))
 
         <p id="quality-forms-search-feedback" class="text-danger" role="status" hidden></p>
         <p id="quality-forms-word-download-feedback" class="text-body-secondary" role="status" hidden></p>
         <div class="row g-3 align-items-start qams-quality-forms-workspace">
-            <div class="col-12 {{ $canImport ? 'col-xl-8' : 'col-xl-12' }}">
+            <div class="col-12 col-xl-8">
             <section class="card qams-quality-forms-results" id="quality-forms-results" aria-label="Quality Forms" aria-live="polite">
                 <form method="GET" action="{{ route('quality-forms') }}" class="qams-quality-forms-toolbar">
                     <div class="qams-quality-forms-search-field">
@@ -304,11 +331,11 @@
                                                     <a href="{{ route('quality-forms.download', $document) }}" class="btn btn-sm btn-outline-primary" data-form-download>Download</a>
                                                 @endif
                                             @elseif ($downloadStatus === 'pending')
-                                                <span class="badge bg-label-warning">Pending DIO approval</span>
+                                                <span class="badge bg-label-warning">{{ $downloadStatuses[$downloadStatus] }}</span>
                                             @else
                                                 <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
                                                     data-bs-target="#quality-form-download-request" data-request-document-id="{{ $document->id }}"
-                                                    data-request-document-name="{{ $document->display_filename }}">Request download</button>
+                                                    data-request-document-name="{{ $document->display_filename }}">Download</button>
                                             @endif
                                         @endif
                                     </td>
@@ -396,6 +423,45 @@
                             </ul>
                         </div>
                     </div>
+                </section>
+            </aside>
+            @else
+            <aside class="col-12 col-xl-4" aria-label="Download activity">
+                <section class="card qams-qf-insight-card" aria-labelledby="my-download-requests-title">
+                    <div class="card-header d-flex flex-wrap align-items-center justify-content-between gap-2">
+                        <h5 class="card-title mb-0" id="my-download-requests-title">My Download Requests</h5>
+                        <a class="btn btn-sm btn-outline-primary" href="{{ route('quality-forms.requests') }}">View all requests</a>
+                    </div>
+                    <ul class="list-group list-group-flush">
+                        @forelse ($recentDownloadRequests as $downloadRequest)
+                            @php($requestedDocument = $downloadRequest->document)
+                            <li class="list-group-item d-flex align-items-center justify-content-between gap-2 py-3">
+                                <div class="flex-grow-1 min-w-0 text-break">
+                                    <div class="fw-semibold text-heading">{{ $requestedDocument?->display_filename ?? 'Form unavailable' }}</div>
+                                    <time class="small text-body-secondary" datetime="{{ $downloadRequest->created_at->toDateString() }}">
+                                        {{ $downloadRequest->created_at->format('M j, Y') }}
+                                    </time>
+                                </div>
+                                <div class="d-flex flex-column flex-shrink-0 align-items-end gap-2">
+                                    <span @class([
+                                        'badge rounded-pill',
+                                        'bg-label-warning' => $downloadRequest->status === 'pending',
+                                        'bg-label-success' => $downloadRequest->status === 'approved',
+                                        'bg-label-danger' => $downloadRequest->status === 'declined',
+                                    ])>{{ $downloadStatuses[$downloadRequest->status] ?? $downloadRequest->status }}</span>
+                                    @if ($downloadRequest->status === 'approved' && $requestedDocument)
+                                        @php($downloadRoute = strtolower(pathinfo($requestedDocument->filename, PATHINFO_EXTENSION)) === 'pdf' ? 'quality-forms.download-word' : 'quality-forms.download')
+                                        <a class="btn btn-sm btn-outline-primary" href="{{ route($downloadRoute, $requestedDocument) }}"
+                                            aria-label="Download {{ $requestedDocument->display_filename }}">Download</a>
+                                    @endif
+                                </div>
+                            </li>
+                        @empty
+                            <li class="list-group-item text-body-secondary py-3">
+                                No download requests yet. Choose a form below to request a download.
+                            </li>
+                        @endforelse
+                    </ul>
                 </section>
             </aside>
             @endif

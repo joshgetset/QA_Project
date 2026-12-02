@@ -14,6 +14,9 @@ class QualityFormRequestController extends Controller
         $baseQuery = QualityFormDownloadRequest::with(['requester', 'reviewer', 'document'])
             ->when(! $canManage, fn ($query) => $query->where('user_id', $request->user()->id));
 
+        $requestCounts = (clone $baseQuery)->selectRaw('status, COUNT(*) AS total')
+            ->groupBy('status')->pluck('total', 'status');
+
         $pendingRequests = (clone $baseQuery)
             ->whereIn('status', ['pending', 'declined'])
             ->latest()
@@ -27,6 +30,7 @@ class QualityFormRequestController extends Controller
             'pendingRequests' => $pendingRequests,
             'approvedRequests' => $approvedRequests,
             'downloadStatuses' => QualityFormDownloadRequest::STATUSES,
+            'requestCounts' => $requestCounts,
             'canManage' => $canManage,
         ]);
     }

@@ -31,6 +31,63 @@ downloadRequestModal?.addEventListener('show.bs.modal', event => {
   downloadRequestModal.querySelector('[data-request-document-id-field]').value = trigger.dataset.requestDocumentId || '';
   downloadRequestModal.querySelector('[data-request-document-name-field]').textContent = trigger.dataset.requestDocumentName || '';
 });
+downloadRequestModal?.querySelector('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const submitButton = form.querySelector('[type="submit"]');
+  if (submitButton.disabled) return;
+  submitButton.disabled = true;
+
+  const formData = new FormData(form);
+  const filename = form.querySelector('[data-request-document-name-field]').textContent.trim();
+  const modal = Modal.getOrCreateInstance(downloadRequestModal);
+  const hidden = new Promise(resolve => {
+    downloadRequestModal.addEventListener('hidden.bs.modal', resolve, { once: true });
+  });
+  modal.hide();
+  await hidden;
+
+  const confirmation = await Swal.fire({
+    icon: 'question',
+    title: 'Send this download request?',
+    text: `Confirm that “${filename}” is the file you want to download.`,
+    showCancelButton: true,
+    confirmButtonText: 'Send request',
+    cancelButtonText: 'Go back',
+    returnFocus: false,
+  });
+
+  if (confirmation.isConfirmed) {
+    try {
+      const response = await fetch(form.action, {
+        method: 'POST',
+        headers: { Accept: 'application/json' },
+        body: formData,
+      });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || response.redirected || !result?.message) {
+        const message = response.status === 422
+          ? Object.values(result?.errors ?? {}).flat()[0]
+          : [403, 409].includes(response.status) ? result?.message : null;
+        throw new Error(message || 'The request could not be sent. Please try again.');
+      }
+
+      await Swal.fire({ icon: 'success', title: 'Request sent', text: result.message, returnFocus: false });
+      window.location.reload();
+      return;
+    } catch (error) {
+      await Swal.fire({
+        icon: 'error',
+        title: 'Request failed',
+        text: error instanceof TypeError ? 'Could not reach the server. Please try again.' : error.message,
+        returnFocus: false,
+      });
+    }
+  }
+
+  submitButton.disabled = false;
+  modal.show();
+});
 if (downloadRequestModal?.hasAttribute('data-reopen')) {
   const documentId = downloadRequestModal.querySelector('[data-request-document-id-field]').value;
   const documentRow = [...document.querySelectorAll('[data-preview-document-id]')]

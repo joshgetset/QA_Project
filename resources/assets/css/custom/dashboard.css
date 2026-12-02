@@ -1684,7 +1684,8 @@
   font-size: clamp(1.25rem, 2.5vw, 2rem);
 }
 
-#quality-forms-metrics .min-w-0 {
+#quality-forms-metrics .min-w-0,
+[aria-labelledby='my-download-requests-title'] .min-w-0 {
   min-width: 0;
 }
 
@@ -2173,168 +2174,223 @@ h5.qams-ces-section-title {
 .qams-qf-hero {
   min-height: 9.5rem;
   overflow: visible;
-  border-color: #0e345d;
-  background:
-    radial-gradient(ellipse at 72% 115%, rgb(34 157 255 / 35%) 0 20%, transparent 20.5%),
-    linear-gradient(165deg, #073b9a 0%, #092c80 52%, #061b5b 100%);
-}
-
-.qams-qf-hero::after {
-  position: absolute;
-  z-index: 1;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 0.45rem;
-  background: linear-gradient(90deg, #60d5ff, #f2fbff 44%, #39aaff 72%, #93e8ff);
-  clip-path: polygon(0 35%, 23% 100%, 48% 42%, 74% 100%, 100% 20%, 100% 100%, 0 100%);
-  content: '';
+  border-color: var(--bs-border-color);
+  background: var(--bs-paper-bg);
 }
 
 .qams-qf-hero .card-body {
-  display: block;
+  display: flex;
+  align-items: stretch;
   min-height: 9.5rem;
-  padding: 1rem 1.2rem;
+  padding: 0 13.5rem 0 0;
+}
+
+.qams-qf-hero .qams-greeting-figure {
+  z-index: 4;
+  left: auto;
+  right: 1.25rem;
+  width: 12rem;
 }
 
 .qams-qf-instructions {
-  position: relative;
-  z-index: 3;
-  width: min(82%, 62rem);
+  --qf-step-tip: 0.875rem;
+  --qf-heading-gap: 1rem;
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 3fr) minmax(10.5rem, 1fr);
+  grid-template-areas: 'steps heading';
+  gap: var(--qf-heading-gap);
 }
 
 .qams-qf-instructions-heading {
+  position: relative;
+  isolation: isolate;
   display: flex;
+  grid-area: heading;
   align-items: center;
-  gap: 0.8rem;
-  margin-bottom: 0.65rem;
+  gap: 0.75rem;
+  padding-inline-start: 0.75rem;
+}
+
+.qams-qf-instructions-heading::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0 -13.5rem 0 calc(2px - var(--qf-heading-gap) - var(--qf-step-tip));
+  border-radius: 0 var(--bs-card-border-radius) var(--bs-card-border-radius) 0;
+  background:
+    linear-gradient(165deg, rgb(7 59 154 / 92%), rgb(6 27 91 / 92%)),
+    var(--qf-heading-stripe) center / cover no-repeat #061b5b;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, var(--qf-step-tip) 50%);
+  content: '';
 }
 
 .qams-qf-download-icon {
   display: grid;
-  width: 2.6rem;
-  height: 2.6rem;
-  flex: 0 0 2.6rem;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: 0 0 2.5rem;
   place-items: center;
   border-radius: 50%;
-  background: #1687f8;
-  box-shadow: 0 0.25rem 0.75rem rgb(0 0 0 / 18%);
+  background: var(--bs-primary);
   color: #fff;
-  font-size: 1.45rem;
-}
-
-.qams-qf-instructions-heading > div {
-  padding-left: 0.75rem;
-  border-left: 1px solid rgb(255 255 255 / 50%);
+  font-size: 1.25rem;
 }
 
 .qams-qf-instructions-title {
   margin: 0;
   color: #fff;
-  font-size: 1.12rem;
+  font-size: 1.125rem;
   font-weight: 700;
-  letter-spacing: -0.015em;
-}
-
-.qams-qf-instructions-subtitle {
-  margin: 0.1rem 0 0;
-  color: rgb(255 255 255 / 82%);
-  font-size: 0.7rem;
 }
 
 .qams-qf-steps {
-  position: relative;
+  --qf-step-leading: 0rem;
   display: grid;
+  grid-area: steps;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.8rem;
-  margin: 0.8rem 0 0;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .qams-qf-steps li {
+  --qf-step-color: var(--bs-warning);
   position: relative;
+  isolation: isolate;
   display: flex;
-  min-width: 0;
-  min-height: 2.8rem;
+  min-height: 3.75rem;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.35rem 0.65rem;
-  border: 1px solid rgb(255 255 255 / 85%);
-  border-radius: 0.85rem;
-  background: linear-gradient(115deg, #fff 0%, #eaf5ff 100%);
-  box-shadow: 0 0.3rem 0.8rem rgb(0 15 60 / 28%), inset 0 1px 0 #fff;
-  color: #123566;
-  font-size: 0.7rem;
-  font-weight: 700;
-  line-height: 1.25;
+  gap: 0.5rem;
+  padding: 2.75rem 1.125rem 1rem;
+  color: var(--bs-heading-color);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
-.qams-qf-steps li:not(:last-child)::after {
+.qams-qf-steps li + li {
+  --qf-step-leading: var(--qf-step-tip);
+  margin-inline-start: -0.625rem;
+  padding-inline-start: 1.5rem;
+}
+
+.qams-qf-steps li:nth-child(2) {
+  --qf-step-color: var(--bs-success);
+}
+
+.qams-qf-steps li:last-child {
+  --qf-step-color: var(--bs-info);
+}
+
+.qams-qf-steps li::before {
   position: absolute;
-  z-index: 3;
-  top: 50%;
-  right: -1.5rem;
-  display: grid;
-  width: 1.15rem;
-  height: 1.15rem;
-  border: 2px solid #0c57bd;
-  border-radius: 50%;
-  background:
-    linear-gradient(45deg, transparent 43%, #0754b8 45% 57%, transparent 59%) 52% 42% / 0.36rem 0.36rem no-repeat,
-    linear-gradient(-45deg, transparent 43%, #0754b8 45% 57%, transparent 59%) 52% 58% / 0.36rem 0.36rem no-repeat,
-    #fff;
-  transform: translateY(-50%);
+  z-index: -1;
+  inset: 0;
+  background: color-mix(in srgb, var(--qf-step-color) 16%, var(--bs-paper-bg));
+  clip-path: polygon(
+    0 0, calc(100% - var(--qf-step-tip)) 0, 100% 50%,
+    calc(100% - var(--qf-step-tip)) 100%, 0 100%, var(--qf-step-leading) 50%
+  );
+  content: '';
+}
+
+[dir='rtl'] .qams-qf-steps li::before {
+  transform: scaleX(-1);
 }
 
 .qams-qf-step-number {
   position: absolute;
-  z-index: 2;
-  top: -0.65rem;
-  left: 50%;
+  inset-block-start: 0.75rem;
+  inset-inline-start: 1.125rem;
   display: grid;
-  width: 1.45rem;
-  height: 1.45rem;
+  width: 1.625rem;
+  height: 1.625rem;
   place-items: center;
-  border: 2px solid #fff;
+  border: 0.1875rem solid var(--qf-step-color);
   border-radius: 50%;
-  background: #087cf0;
-  box-shadow: 0 0.1rem 0.25rem rgb(0 0 0 / 30%);
-  color: #fff;
-  font-size: 0.75rem;
+  background: var(--bs-paper-bg);
+  color: var(--bs-heading-color);
+  font-size: 0.875rem;
   font-weight: 700;
-  transform: translateX(-50%);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.qams-qf-step-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .qams-qf-step-icon {
   flex: 0 0 auto;
-  margin-inline: 0.15rem;
-  color: #087cf0;
-  font-size: 1.35rem;
+  font-size: 1.125rem;
+  line-height: 1;
 }
 
-@media (max-width: 767.98px) {
+.qams-qf-step-description {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--bs-body-color);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  margin-inline-start: 1.625rem;
+  white-space: nowrap;
+}
+
+@media (max-width: 991.98px) {
+  .qams-qf-hero .card-body {
+    display: block;
+    padding: 1rem 1.2rem;
+  }
+
   .qams-qf-instructions {
-    width: calc(100% - 8rem);
+    display: block;
+  }
+
+  .qams-qf-instructions-heading {
+    min-height: 3.25rem;
+    margin-inline-end: 5rem;
+    padding-inline-start: 0;
+  }
+
+  .qams-qf-instructions-heading::before {
+    inset: -1rem -6.2rem 0 -1.2rem;
+    border-radius: var(--bs-card-border-radius) var(--bs-card-border-radius) 0 0;
+    clip-path: none;
+  }
+
+  .qams-qf-hero .qams-greeting-figure {
+    top: -0.5rem;
+    bottom: auto;
+    height: 4.75rem;
+    right: 0.75rem;
+    width: 5.5rem;
   }
 
   .qams-qf-steps {
-    grid-template-columns: repeat(3, minmax(7rem, 1fr));
-    gap: 1rem;
-    margin-top: 0.9rem;
-    overflow-x: auto;
+    grid-template-columns: 1fr;
+    gap: 0.375rem;
+    margin-block-start: 0.75rem;
   }
 
-  .qams-qf-steps li {
-    font-size: 0.62rem;
-    padding-inline: 0.55rem;
+  .qams-qf-steps li,
+  .qams-qf-steps li + li {
+    min-height: 2.5rem;
+    margin-inline-start: 0;
+    padding: 0.5rem 0.75rem;
   }
 
-  .qams-qf-steps li:not(:last-child)::after {
-    right: -0.85rem;
+  .qams-qf-steps li::before {
+    border-radius: 0.375rem;
+    clip-path: none;
+  }
+
+  .qams-qf-step-number {
+    position: static;
+    flex: 0 0 1.625rem;
   }
 }
-
 /* Keep rounded corners on the table shell, with square table cells inside it. */
 table.table :is(thead, tbody, tfoot) > tr > * {
   border-radius: 0 !important;

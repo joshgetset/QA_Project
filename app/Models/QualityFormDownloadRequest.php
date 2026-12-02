@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class QualityFormDownloadRequest extends Model
 {
     public const STATUSES = [
-        'pending' => 'Pending DIO approval',
+        'pending' => 'Pending',
         'approved' => 'Approved',
         'declined' => 'Declined',
     ];
