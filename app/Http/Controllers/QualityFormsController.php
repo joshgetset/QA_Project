@@ -49,6 +49,9 @@ class QualityFormsController extends Controller
         $downloadRequestCounts = $canImport
             ? collect()
             : $userDownloadRequests->selectRaw('status, COUNT(*) AS total')->groupBy('status')->pluck('total', 'status');
+        $userDownloadedFileCount = $canImport
+            ? 0
+            : (int) $request->user()->qualityFormDownloadRequests()->sum('download_count');
 
         $officeFormCounts = collect();
         $topDownloadedForms = collect();
@@ -98,6 +101,7 @@ class QualityFormsController extends Controller
             'downloadRequestStatuses' => $downloadRequestStatuses,
             'recentDownloadRequests' => $recentDownloadRequests,
             'downloadRequestCounts' => $downloadRequestCounts,
+            'userDownloadedFileCount' => $userDownloadedFileCount,
             'downloadStatuses' => QualityFormDownloadRequest::STATUSES,
             'offices' => $offices,
             'officeFormCounts' => $officeFormCounts,
@@ -642,6 +646,7 @@ class QualityFormsController extends Controller
                 QualityFormTemplate::current(), QualityFormTemplate::current($document->id), $document->id
             ) !== null;
         $document->increment('download_count');
+        $this->recordUserDownload($request, $document);
 
         $headers = [
             'Content-Type' => 'application/octet-stream',
@@ -660,6 +665,7 @@ class QualityFormsController extends Controller
 
         $word = $converter->convert($path);
         $document->increment('download_count');
+        $this->recordUserDownload($request, $document);
         $filename = pathinfo($document->filename, PATHINFO_FILENAME).'.docx';
 
         return response()->download($word, $filename, [
@@ -804,5 +810,18 @@ class QualityFormsController extends Controller
             ->where('quality_form_document_id', $document->id)
             ->where('status', 'approved')
             ->exists(), 403, 'DIO approval is required before downloading this form.');
+    }
+
+    private function recordUserDownload(Request $request, QualityFormDocument $document): void
+    {
+        if ($request->user()->canManageQualityForms()) {
+            return;
+        }
+
+        QualityFormDownloadRequest::query()
+            ->where('user_id', $request->user()->id)
+            ->where('quality_form_document_id', $document->id)
+            ->where('status', 'approved')
+            ->increment('download_count');
     }
 }

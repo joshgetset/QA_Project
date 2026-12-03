@@ -1,4 +1,5 @@
 import '../css/custom/quality-form-editor.css';
+import './ajax-table-pagination.js';
 import { Modal } from 'bootstrap';
 import Swal from 'sweetalert2';
 import 'sweetalert2/dist/sweetalert2.min.css';
@@ -959,40 +960,69 @@ if (settingsSlot) {
 
 const listPreview = document.querySelector('#quality-form-list-preview');
 if (listPreview) {
-  listPreview.classList.add('qams-qf-google-modal');
-  document.body.append(listPreview);
-  const previewModal = Modal.getOrCreateInstance(listPreview, { backdrop: false, keyboard: false });
-  listPreview.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
-  const content = listPreview.querySelector('[data-preview-content]');
   const metadataOnly = listPreview.dataset.metadataOnly === 'true';
+  listPreview.classList.add(metadataOnly ? 'qams-qf-metadata-only-modal' : 'qams-qf-google-modal');
+  document.body.append(listPreview);
+  const previewModal = Modal.getOrCreateInstance(listPreview, {
+    backdrop: metadataOnly,
+    keyboard: metadataOnly
+  });
+  if (metadataOnly) {
+    listPreview.addEventListener('show.bs.modal', () => document.body.classList.add('qams-qf-metadata-modal-open'));
+    listPreview.addEventListener('hidden.bs.modal', () => document.body.classList.remove('qams-qf-metadata-modal-open'));
+  }
+  const previewDialog = listPreview.querySelector('.modal-dialog');
+  if (metadataOnly) {
+    previewDialog?.classList.remove('modal-xl', 'modal-fullscreen-sm-down');
+  } else {
+    previewDialog?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
+  }
+  const content = listPreview.querySelector('[data-preview-content]');
   const filename = listPreview.querySelector('[data-preview-name]');
   const metadataPanel = listPreview.querySelector('.qams-quality-file-metadata');
   content.classList.remove('col-12', 'col-lg-8', 'order-2');
   content.classList.add('qams-quality-file-preview');
   metadataPanel.querySelector('h6')?.remove();
-  const metadataModal = document.createElement('div');
-  metadataModal.className = 'modal fade qams-qf-details-modal';
-  if (metadataOnly) metadataModal.classList.add('qams-qf-metadata-only-modal');
-  metadataModal.tabIndex = -1;
-  metadataModal.setAttribute('role', 'dialog');
-  metadataModal.setAttribute('aria-labelledby', 'quality-form-file-details-title');
-  metadataModal.setAttribute('aria-hidden', 'true');
-  metadataModal.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quality-form-file-details-title">File details</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div></div></div>';
-  metadataModal.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
-  metadataPanel.classList.remove('col-12', 'col-lg-4', 'order-1', 'p-3');
-  metadataPanel.classList.add('modal-body', 'qams-quality-file-metadata');
-  metadataModal.querySelector('.modal-content').append(metadataPanel);
-  document.body.append(metadataModal);
-  const metadataModalInstance = Modal.getOrCreateInstance(metadataModal, {
-    backdrop: metadataOnly,
-    focus: metadataOnly,
-    keyboard: metadataOnly
-  });
-  const metadata = Object.fromEntries([...metadataModal.querySelectorAll('[data-preview-meta]')]
+  let metadataModal;
+  let metadataModalInstance;
+  if (metadataOnly) {
+    listPreview.querySelector('.modal-title').textContent = 'File details';
+    const modalBody = listPreview.querySelector('.modal-body');
+    modalBody.classList.remove('p-0', 'overflow-hidden');
+    modalBody.classList.add('qams-qf-metadata-only-body');
+    metadataPanel.closest('.row')?.classList.remove('row', 'g-0', 'h-100');
+    metadataPanel.classList.remove('col-12', 'col-lg-4', 'order-1', 'p-3');
+    content.classList.add('d-none');
+    content.setAttribute('aria-hidden', 'true');
+  } else {
+    metadataModal = document.createElement('div');
+    metadataModal.className = 'modal fade qams-qf-details-modal';
+    metadataModal.tabIndex = -1;
+    metadataModal.setAttribute('role', 'dialog');
+    metadataModal.setAttribute('aria-labelledby', 'quality-form-file-details-title');
+    metadataModal.setAttribute('aria-hidden', 'true');
+    metadataModal.innerHTML = '<div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content"><div class="modal-header"><h5 class="modal-title" id="quality-form-file-details-title">File details</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div></div></div>';
+    metadataModal.querySelector('.modal-dialog')?.classList.remove('modal-dialog-centered', 'modal-dialog-scrollable');
+    metadataPanel.classList.remove('col-12', 'col-lg-4', 'order-1', 'p-3');
+    metadataPanel.classList.add('modal-body', 'qams-quality-file-metadata');
+    metadataModal.querySelector('.modal-content').append(metadataPanel);
+    document.body.append(metadataModal);
+    metadataModalInstance = Modal.getOrCreateInstance(metadataModal, {
+      backdrop: false,
+      keyboard: false
+    });
+  }
+  const metadataRoot = metadataOnly ? listPreview : metadataModal;
+  const metadata = Object.fromEntries([...metadataRoot.querySelectorAll('[data-preview-meta]')]
     .map(element => [element.dataset.previewMeta, element]));
   let syncingModalClose = false;
   let sharedBackdrop;
   const showPreviewPair = trigger => {
+    if (metadataOnly) {
+      previewModal.show(trigger);
+      return;
+    }
+
     if (!sharedBackdrop) {
       sharedBackdrop = document.createElement('div');
       sharedBackdrop.className = 'modal-backdrop fade show qams-qf-shared-backdrop';
@@ -1003,11 +1033,11 @@ if (listPreview) {
     metadataModalInstance.show(trigger);
   };
   listPreview.addEventListener('hidden.bs.modal', () => {
-    if (metadataModal.classList.contains('show')) metadataModalInstance.hide();
+    if (metadataModal?.classList.contains('show')) metadataModalInstance.hide();
     sharedBackdrop?.remove();
     sharedBackdrop = null;
   });
-  metadataModal.addEventListener('hidden.bs.modal', () => {
+  metadataModal?.addEventListener('hidden.bs.modal', () => {
     if (!syncingModalClose && listPreview.classList.contains('show')) {
       syncingModalClose = true;
       previewModal.hide();
@@ -1048,14 +1078,14 @@ if (listPreview) {
     releasePreview();
     const wordPreviewUrl = button.dataset.wordPreviewUrl;
     active = button;
-    filename.textContent = button.dataset.previewName;
+    if (!metadataOnly) filename.textContent = button.dataset.previewName;
     for (const [key, element] of Object.entries(metadata)) {
       element.textContent = key === 'name' ? button.dataset.previewName
         : key === 'size' ? formatBytes(Number(button.dataset.previewSize))
           : button.dataset[`preview${key.split('-').map(part => part[0].toUpperCase() + part.slice(1)).join('')}`] || '—';
     }
     if (metadataOnly) {
-      metadataModalInstance.show(button);
+      previewModal.show(button);
       return;
     }
 

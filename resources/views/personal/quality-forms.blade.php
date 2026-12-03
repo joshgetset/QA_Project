@@ -29,9 +29,9 @@
             <div class="qams-greeting-figure" aria-hidden="true">
                 <img class="qams-greeting-person" src="{{ asset('assets/img/custom/tikarol.png') }}" alt="" />
             </div>
-            <div class="card-body">
+            <div class="card-body" style="--qf-heading-stripe: url('{{ asset('assets/img/custom/whiteStripe.png') }}')">
                 <section class="qams-qf-instructions" aria-labelledby="quality-forms-download-steps-title">
-                    <div class="qams-qf-instructions-heading" style="--qf-heading-stripe: url('{{ asset('assets/img/custom/whiteStripe.png') }}')">
+                    <div class="qams-qf-instructions-heading">
                         <span class="qams-qf-download-icon" aria-hidden="true"><i class="icon-base ri ri-download-cloud-2-line"></i></span>
                         <div>
                             <h5 id="quality-forms-download-steps-title" class="qams-qf-instructions-title">How to Request a Download</h5>
@@ -192,17 +192,18 @@
                 ['label' => 'Pending Requests', 'value' => $downloadRequestCounts->get('pending', 0), 'icon' => 'ri-time-line', 'tone' => 'warning'],
                 ['label' => 'Approved Requests', 'value' => $downloadRequestCounts->get('approved', 0), 'icon' => 'ri-checkbox-circle-line', 'tone' => 'success'],
                 ['label' => 'Declined Requests', 'value' => $downloadRequestCounts->get('declined', 0), 'icon' => 'ri-close-circle-line', 'tone' => 'danger'],
+                ['label' => 'Files Downloaded', 'value' => $userDownloadedFileCount, 'icon' => 'ri-download-2-line', 'tone' => 'primary'],
             ] as $metric)
-                <div class="col-12 {{ $canImport ? 'col-sm-6 col-xl-2 qams-quality-metric-column' : 'col-sm-4' }}">
+                <div class="col-12 {{ $canImport ? 'col-sm-6 col-xl-2 qams-quality-metric-column' : 'col-sm-6 col-xl-3' }}">
                     <article class="card qams-quality-metric-card h-100">
-                        <div class="card-body d-flex align-items-center justify-content-between gap-3">
-                            <div class="min-w-0">
+                        <div class="card-body">
+                            <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
                                 <span class="qams-metric-label">{{ $metric['label'] }}</span>
-                                <strong class="qams-metric-value" @if ($metric['label'] === 'Total Downloads') data-quality-forms-download-count @endif>{{ $metric['value'] === null ? '—' : number_format($metric['value']) }}</strong>
+                                <span class="avatar avatar-md rounded bg-label-{{ $metric['tone'] ?? 'primary' }} flex-shrink-0 qams-quality-metric-icon" aria-hidden="true">
+                                    <i class="icon-base ri {{ $metric['icon'] }}"></i>
+                                </span>
                             </div>
-                            <span class="avatar avatar-md rounded bg-label-{{ $metric['tone'] ?? 'primary' }} flex-shrink-0 qams-quality-metric-icon" aria-hidden="true">
-                                <i class="icon-base ri {{ $metric['icon'] }}"></i>
-                            </span>
+                            <strong class="qams-metric-value" @if ($metric['label'] === 'Total Downloads') data-quality-forms-download-count @endif>{{ $metric['value'] === null ? '—' : number_format($metric['value']) }}</strong>
                         </div>
                     </article>
                 </div>
@@ -215,7 +216,7 @@
         <p id="quality-forms-word-download-feedback" class="text-body-secondary" role="status" hidden></p>
         <div class="row g-3 align-items-start qams-quality-forms-workspace">
             <div class="col-12 col-xl-8">
-            <section class="card qams-quality-forms-results" id="quality-forms-results" aria-label="Quality Forms" aria-live="polite">
+            <section class="card qams-quality-forms-results" id="quality-forms-results" data-ajax-table-pagination aria-label="Quality Forms" aria-live="polite">
                 <form method="GET" action="{{ route('quality-forms') }}" class="qams-quality-forms-toolbar">
                     <div class="qams-quality-forms-search-field">
                         <label for="quality-forms-search" class="form-label qams-ces-filter-label">Search quality forms</label>
@@ -513,6 +514,8 @@
                                         <dl class="mb-0">
                                             <dt class="small text-body-secondary">File name</dt>
                                             <dd class="text-break mb-3" data-preview-meta="name">—</dd>
+                                            <dt class="small text-body-secondary">Description</dt>
+                                            <dd class="mb-3 qams-qf-description-placeholder" aria-label="No description provided">&nbsp;</dd>
                                             <dt class="small text-body-secondary">Owning office</dt>
                                             <dd class="mb-3" data-preview-meta="office">—</dd>
                                             <dt class="small text-body-secondary">File type</dt>

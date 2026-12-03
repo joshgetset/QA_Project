@@ -14,7 +14,7 @@ class QualityFormDownloadRequest extends Model
     ];
 
     protected $fillable = [
-        'user_id', 'quality_form_document_id', 'reason', 'status', 'reviewed_by', 'reviewed_at',
+        'user_id', 'quality_form_document_id', 'reason', 'status', 'download_count', 'reviewed_by', 'reviewed_at',
     ];
 
     protected function casts(): array

@@ -6,6 +6,10 @@
     @vite('resources/assets/css/custom/dashboard.css')
 @endsection
 
+@section('page-script')
+    @vite('resources/assets/js/ajax-table-pagination.js')
+@endsection
+
 @section('content')
     <div class="qams-detail-header flex-wrap mb-4">
         <div>
@@ -43,7 +47,7 @@
         <div class="alert alert-success" role="status" data-dismiss-banner>{{ session('status') }}</div>
     @endif
 
-    <section class="card mb-4 qams-quality-form-requests">
+    <section id="quality-form-pending-requests" class="card mb-4 qams-quality-form-requests" data-ajax-table-pagination>
         <div class="card-header d-flex align-items-center gap-3">
             <span class="avatar avatar-sm rounded bg-label-warning d-inline-flex align-items-center justify-content-center" aria-hidden="true"><i class="icon-base ri ri-inbox-archive-line"></i></span>
             <h5 class="card-title mb-0">Pending and Declined Requests</h5>
@@ -91,7 +95,7 @@
         @endif
     </section>
 
-    <section class="card qams-quality-form-requests">
+    <section id="quality-form-approved-requests" class="card qams-quality-form-requests" data-ajax-table-pagination>
         <div class="card-header d-flex align-items-center gap-3">
             <span class="avatar avatar-sm rounded bg-label-success d-inline-flex align-items-center justify-content-center" aria-hidden="true"><i class="icon-base ri ri-download-2-line"></i></span>
             <h5 class="card-title mb-0">Approved Downloads</h5>
